@@ -3,9 +3,10 @@
 Last updated: Dec 20 2026 (step 3 built: ride screen, GPS recording, map, FIT export). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
 
 ## Installed right now
+(Dec 20 2026: v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220a (v0.1)** installed Dec 20 | **c1** (SHA-256 46403a16…) | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220b (v0.2)** installed Dec 20 | **c1** (SHA-256 46403a16…) | `/api/health` |
 | Live | not set up | n/a | n/a | n/a |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d591…, webhook `/hook` working, backup check every 5 min). Status page: that address.
