@@ -1,6 +1,6 @@
 # CrankPulse: status
 
-Last updated: Dec 20 2026. Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
+Last updated: Dec 20 2026 (repo and webhook set up). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
 
 ## Installed right now
 | Site | Address | App build | Loader | Check |
