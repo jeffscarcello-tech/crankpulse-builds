@@ -1,0 +1,173 @@
+(function(){
+'use strict';
+var APP={build:'__BUILD__',label:'__LABEL__',support:'support@shotpulse.app'};
+var CP=window.CP;CP.build=APP.build;
+var KEY='cp_state';
+var st=load();
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)return s}catch(e){}return{v:1,token:null,user:null,theme:'auto',updSeen:null,updTo:null,lastBackup:null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+var $=function(s,r){return(r||document).querySelector(s)};
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+/* ---------- theme: auto follows the phone, night is red-on-black for dark rides ---------- */
+function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f3f5ee':t==='night'?'#000000':'#0b0d0a'}
+applyTheme();
+
+/* ---------- small helpers ---------- */
+var toastT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||2600)}
+/* shrink big numbers and long names to fit their box instead of wrapping or clipping */
+function fit(el,min){if(!el)return;el.style.fontSize='';var fs=parseFloat(getComputedStyle(el).fontSize),m=min||10;while(el.scrollWidth>el.clientWidth+1&&fs>m){fs-=1;el.style.fontSize=fs+'px'}}
+function api(path,opt){opt=opt||{};var h={'Content-Type':'application/json'};if(st.token)h.Authorization='Bearer '+st.token;
+  return fetch(path,{method:opt.method||'GET',headers:h,body:opt.body,cache:'no-store'}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j._status=r.status;return j})})}
+function device(){var u=navigator.userAgent;var d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':'Browser';return d}
+function sheet(html){var s=$('#sheet');$('#sheetBody').innerHTML=html;s.style.display='flex'}
+function closeSheet(){$('#sheet').style.display='none'}
+$('#sheet').addEventListener('click',function(e){if(e.target.id==='sheet')closeSheet()});
+
+function choose(title,opts,cur,cb){sheet('<h3>'+esc(title)+'</h3><div class="list">'+opts.map(function(o){return '<button class="item" data-v="'+esc(o[0])+'"><span class="l"><b>'+esc(o[1])+'</b></span><span class="r">'+(o[0]===cur?'✓':'')+'</span></button>'}).join('')+'</div><p></p><button class="btn" id="chNo">Cancel</button>');
+  $('#chNo').onclick=closeSheet;[].forEach.call(document.querySelectorAll('#sheetBody .item'),function(b){b.onclick=function(){closeSheet();cb(b.dataset.v)}})}
+
+/* ---------- views ---------- */
+var view='ride';
+var ICON={hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12,7 12,12 15.5,14"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="5,13 9,13 11,8 14,17 16,12 19,12"/></svg>',set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'};
+function render(){
+  var app=$('#app');
+  if(!st.token){CP.ride.unmount();app.innerHTML=signInHtml();bindSignIn();return}
+  CP.history.cleanup();
+  if(CP.ride.active()){CP.ride.mount(app);return}
+  CP.ride.unmount();if(view!=='ride')CP.ride.leave();
+  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':CP.ride.idleHtml();
+  app.innerHTML='<div class="top"><h1>Crank<b>Pulse</b></h1></div><div class="main" id="main">'+body+'</div>'+
+   '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
+  [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);view=b.dataset.v;render()}});
+  if(view==='settings')bindSettings();
+  if(view==='ride')CP.ride.bindIdle();
+  if(view==='history')CP.history.mount($('#hist'));
+  [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
+}
+function signInHtml(){
+  return '<div class="main" style="padding-top:calc(var(--sat) + 8px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+
+   '<div class="card" id="siBox"><h2>Sign in</h2><label class="dim" for="siEmail">Email</label><input class="field" id="siEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com"><div class="err" id="siErr"></div><button class="btn pri" id="siGo">Email me a code</button></div>'+
+   '<p class="dim" style="text-align:center;font-size:13px">Version '+esc(APP.label)+' ('+esc(APP.build)+')</p></div>';
+}
+function bindSignIn(){
+  var email='';
+  $('#siGo').onclick=start;
+  $('#siEmail').addEventListener('keydown',function(e){if(e.key==='Enter')start()});
+  function msg(m){$('#siErr').textContent=m||''}
+  function start(){
+    email=$('#siEmail').value.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return msg('Enter a valid email address.');
+    var b=$('#siGo');if(b.disabled)return;b.disabled=true;msg('');
+    api('/api/auth/start',{method:'POST',body:JSON.stringify({email:email})}).then(function(r){b.disabled=false;
+      if(r.ok)return codeStep(r.devCode);
+      msg(r.error==='slow_down'?'Too many tries. Wait a little and try again.':r.error==='email_not_set_up'?'Email is not set up on this site yet.':r.error==='mail_failed'?'The email could not be sent. Try again.':'Could not start sign-in.');
+    }).catch(function(){b.disabled=false;msg('No connection. Sign-in needs signal.')});
+  }
+  function codeStep(dev){
+    $('#siBox').innerHTML='<h2>Enter your code</h2><p class="dim">We emailed a 6-digit code to '+esc(email)+'. It works for 10 minutes.</p>'+(dev?'<p style="color:var(--acc);font-weight:800">Test site: your code is '+esc(dev)+'</p>':'')+
+     '<input class="field big" id="siCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="text-align:center;letter-spacing:.3em"><div class="err" id="siErr"></div><button class="btn pri" id="siVer">Sign in</button><p></p><button class="btn" id="siBack">Use a different email</button>';
+    $('#siVer').onclick=verify;$('#siBack').onclick=function(){render()};
+    $('#siCode').addEventListener('input',function(){if(this.value.length===6)verify()});
+    $('#siCode').focus();
+  }
+  function verify(){
+    var code=$('#siCode').value.trim();if(!/^\d{6}$/.test(code))return msg('Enter the 6 digits.');
+    var b=$('#siVer');if(b.disabled)return;b.disabled=true;msg('');
+    api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:email,code:code,device:device()})}).then(function(r){b.disabled=false;
+      if(r.ok){st.token=r.token;st.user=r.user;save();view='ride';render();toast('Signed in');quietUpdateCheck();return}
+      msg(r.error==='wrong_code'?'That code is not right. '+r.triesLeft+' tries left.':'That code has expired. Go back and ask for a new one.');
+    }).catch(function(){b.disabled=false;msg('No connection.')});
+  }
+}
+function settingsHtml(){
+  var u=st.user||{};
+  return '<div class="card"><h2>Rider</h2><div class="list">'+
+    '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
+    '<div class="item"><span class="l"><b>Email</b></span><span class="r">'+esc(u.email)+'</span></div></div></div>'+
+   '<div class="card"><h2>Look</h2><div class="seg" id="themeSeg">'+['auto','light','dark','night'].map(function(t){return '<button data-t="'+t+'" aria-pressed="'+(st.theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">Night is dim red for riding in the dark.</p></div>'+
+   CP.ride.settingsHtml()+
+   '<div class="card"><h2>App</h2><div class="list">'+
+    '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
+    '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
+    '<button class="item" id="sRep"><span class="l"><b>Report a problem</b><small>Your version and phone type are added for you</small></span></button></div></div>'+
+   '<div class="card"><h2>Your data</h2><div class="list">'+
+    '<button class="item" id="sBk"><span class="l"><b>Back up to the cloud</b><small id="bkSmall">'+(st.lastBackup?'Last backup '+new Date(st.lastBackup).toLocaleString():'Not backed up yet')+'</small></span></button>'+
+    '<button class="item" id="sRs"><span class="l"><b>Restore from the cloud</b><small>Replaces this phone\'s data with your last backup</small></span></button>'+
+    '<button class="item" id="sFile"><span class="l"><b>Save a backup file</b></span></button>'+
+    '<div class="item"><span class="l"><b>Storage used on this phone</b></span><span class="r" id="stUsed">…</span></div></div></div>'+
+   '<button class="btn bad" id="sOut">Sign out</button>';
+}
+function bindSettings(){
+  $('#sName').onclick=function(){sheet('<h3>Your name</h3><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
+    $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}};
+  [].forEach.call(document.querySelectorAll('#themeSeg button'),function(b){b.onclick=function(){st.theme=b.dataset.t;save();applyTheme();render()}});
+  CP.ride.bindSettings();
+  $('#sUpd').onclick=checkButton;
+  $('#sRep').onclick=reportSheet;
+  $('#sBk').onclick=cloudBackup;
+  $('#sRs').onclick=cloudRestore;
+  $('#sFile').onclick=fileBackup;
+  $('#sOut').onclick=function(){api('/api/auth/logout',{method:'POST'}).catch(function(){});st.token=null;st.user=null;save();render()};
+  if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(function(e){var el=$('#stUsed');if(el)el.textContent=(e.usage/1048576).toFixed(1)+' MB'});else $('#stUsed').textContent='n/a';
+}
+
+/* ---------- backup ---------- */
+function snapshot(){var s=JSON.parse(JSON.stringify(st));delete s.token;delete s.updSeen;delete s.updTo;return{app:'crankpulse',build:APP.build,at:Date.now(),state:s}}
+function cloudBackup(){api('/api/me/backup',{method:'PUT',body:JSON.stringify(snapshot())}).then(function(r){if(r.ok){st.lastBackup=r.at;save();toast('Backed up');var el=$('#bkSmall');if(el)el.textContent='Last backup '+new Date(r.at).toLocaleString()}else toast(r.error==='too_big'?'Too big to back up':'Could not back up')}).catch(function(){toast('Backup needs a connection')})}
+function cloudRestore(){api('/api/me/backup').then(function(r){if(r.empty)return toast('No backup yet');if(!r.data||r.data.app!=='crankpulse')return toast('Backup not recognised');
+  sheet('<h3>Restore backup?</h3><p class="dim">From '+esc(new Date(r.at).toLocaleString())+'. This replaces the data on this phone.</p><div class="row"><button class="btn" id="rsNo">Cancel</button><button class="btn pri" id="rsOk">Restore</button></div>');
+  $('#rsNo').onclick=closeSheet;$('#rsOk').onclick=function(){var keep={token:st.token,user:st.user};st=Object.assign({},r.data.state,keep);st.v=1;save();closeSheet();applyTheme();render();toast('Restored')}}).catch(function(){toast('Restore needs a connection')})}
+function fileBackup(){var blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crankpulse-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+/* ---------- report a problem ---------- */
+function reportInfo(){return[
+  ['Build',APP.label+' ('+APP.build+')'],['Device',device()+' '+(navigator.userAgent.match(/(?:OS|Android) ([\d_.]+)/)||['',''])[1].replace(/_/g,'.')],
+  ['Mode',(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'home-screen app':'browser'],
+  ['Screen',screen.width+'x'+screen.height+', window '+innerWidth+'x'+innerHeight],['Page',view],['Online',navigator.onLine?'yes':'no'],
+  ['Signed in',st.token?'yes':'no'],['Time',new Date().toString()],['User agent',navigator.userAgent]]}
+function reportUrl(what,exp){
+  var clean=function(t){return String(t||'').replace(/\s*[\r\n]+\s*/g,' / ').trim()};
+  var b='1) What happened: '+clean(what)+'\r\n\r\n2) What I expected: '+clean(exp)+'\r\n\r\n- Details for the fix (please leave) -\r\n'+reportInfo().map(function(p){return '\u2022 '+p[0]+': '+p[1]}).join('\r\n');
+  return 'mailto:'+APP.support+'?subject='+encodeURIComponent('CrankPulse problem ('+APP.build+')')+'&body='+encodeURIComponent(b)}
+function reportSheet(){
+  sheet('<h3>Report a problem</h3><p class="dim">Short is fine. Your version and phone type are added for you.</p><label for="rpA">What happened?</label><textarea class="field" id="rpA" maxlength="1000"></textarea><label for="rpB">What did you expect?</label><textarea class="field" id="rpB" maxlength="1000"></textarea><div class="row"><button class="btn" id="rpNo">Cancel</button><button class="btn pri" id="rpGo">Open email</button></div>');
+  $('#rpNo').onclick=closeSheet;$('#rpGo').onclick=function(){var u=reportUrl($('#rpA').value,$('#rpB').value);closeSheet();location.href=u;setTimeout(function(){toast('If no email opened, write to '+APP.support,5000)},1200)};
+  setTimeout(function(){var a=$('#rpA');if(a)a.focus()},50)}
+
+/* ---------- updates: the server decides (no waiting-service-worker tricks) ---------- */
+function liveBuild(){return fetch('/api/health?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('http');return r.json()}).then(function(j){return j.build})}
+function applyUpdate(build){
+  st.updTo=build;save();
+  var go=function(){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).catch(function(){}).then(function(){location.reload()})};
+  if(!('serviceWorker'in navigator))return go();
+  navigator.serviceWorker.getRegistration().then(function(reg){if(!reg)return go();var done=false,t=setTimeout(function(){if(!done){done=true;go()}},4000);reg.update().catch(function(){}).then(function(){if(!done){done=true;clearTimeout(t);go()}})}).catch(go)}
+function checkButton(){
+  var s=$('#updSmall');if(s)s.textContent='Checking…';
+  if(!navigator.onLine){if(s)s.textContent='Check for updates needs a connection';return toast('Check for updates needs a connection')}
+  liveBuild().then(function(b){
+    if(!b){if(s)s.textContent='Could not check right now';return}
+    if(b===APP.build){var m='You have the latest version ('+b+')';if(s)s.textContent=m;toast(m)}
+    else{if(s)s.textContent='Updating to '+b+'…';applyUpdate(b)}
+  }).catch(function(){if(s)s.textContent='Could not check right now';toast('Could not check right now')})}
+var lastQuiet=0;
+function quietUpdateCheck(){
+  if(Date.now()-lastQuiet<8000||!navigator.onLine)return;lastQuiet=Date.now();
+  liveBuild().then(function(b){if(!b||b===APP.build||st.updSeen===b)return;st.updSeen=b;save();
+    $('#bannerTx').textContent='A new version is ready ('+b+')';$('#banner').style.display='flex';$('#bannerGo').onclick=function(){applyUpdate(b)}}).catch(function(){})}
+function afterReload(){
+  if(!st.updTo)return;var want=st.updTo;
+  if(APP.build===want){st.updTo=null;st.updSeen=null;st.updTries=0;save();toast('Updated to '+APP.build,3500)}
+  else{ /* the Worker copy can lag a few seconds: try once more, then give up */
+    var tries=(st.updTries||0)+1;if(tries>1){st.updTo=null;st.updTries=0;save();return}
+    st.updTries=tries;save();setTimeout(function(){applyUpdate(want)},8000)}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')quietUpdateCheck()});
+addEventListener('online',quietUpdateCheck);
+if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',function(){quietUpdateCheck()});
+  addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
+setTimeout(quietUpdateCheck,2500);
+
+CP.app={st:function(){return st},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:function(v){view=v;render()},fit:fit,choose:choose};
+render();afterReload();CP.ride.checkRecover();
+window.__CP={APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};
+})();

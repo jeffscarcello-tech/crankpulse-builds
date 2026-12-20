@@ -11,7 +11,10 @@ if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
 if (/['"]/.test(label)) throw new Error('no quotes in label');
 const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
-const html = sub(read('index.html')), sw = sub(read('sw.js')), svg = read('icon.svg');
+const MODULES = ['util', 'geo', 'recorder', 'export', 'store', 'fields', 'map', 'ride', 'history', 'app'];
+const js = MODULES.map(m => read('js/' + m + '.js')).join('\n');
+if (/<\/script/i.test(js)) throw new Error('script end tag inside js');
+const html = sub(read('index.html').replace('/*__JS__*/', () => js)), sw = sub(read('sw.js')), svg = read('icon.svg');
 if (/__BUILD__|__LABEL__/.test(html + sw)) throw new Error('placeholder left');
 const browser = await chromium.launch();
 async function png(size, square) {
@@ -23,7 +26,8 @@ async function png(size, square) {
 }
 const manifest = JSON.stringify({ name: 'CrankPulse', short_name: 'CrankPulse', start_url: '/', scope: '/', display: 'standalone', background_color: '#0b0d0a', theme_color: '#0b0d0a',
   icons: [{ src: `/icon-192.png?v=${build}`, sizes: '192x192', type: 'image/png' }, { src: `/icon-512.png?v=${build}`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
-const app = { app: 'crankpulse', build, label, html, sw, manifest, icon_svg: svg, i192: await png(192), i512: await png(512, true), apple: await png(180, true), files: {} };
+const app = { app: 'crankpulse', build, label, html, sw, manifest, icon_svg: svg, i192: await png(192), i512: await png(512, true), apple: await png(180, true),
+  files: { '/leaflet.js': { type: 'application/javascript; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.js')).toString('base64') }, '/leaflet.css': { type: 'text/css; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.css')).toString('base64') } } };
 await browser.close();
 fs.writeFileSync(path.join(out, 'app.json'), JSON.stringify(app));
 fs.writeFileSync(path.join(out, 'build.txt'), build + '\n');

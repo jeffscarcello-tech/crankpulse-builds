@@ -1,6 +1,6 @@
 // CrankPulse service worker, build __BUILD__
 const CACHE = 'crankpulse-__BUILD__';
-const CORE = ['/', '/manifest.webmanifest?v=__BUILD__', '/icon.svg?v=__BUILD__', '/icon-192.png?v=__BUILD__', '/apple-touch-icon.png?v=__BUILD__'];
+const CORE = ['/', '/manifest.webmanifest?v=__BUILD__', '/icon.svg?v=__BUILD__', '/icon-192.png?v=__BUILD__', '/apple-touch-icon.png?v=__BUILD__', '/leaflet.js?v=__BUILD__', '/leaflet.css?v=__BUILD__'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 /* on activate: drop old caches and refill this build's copy (Update now may have cleared it mid-install) */
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => caches.open(CACHE)).then(c => c.keys().then(k => k.length ? 0 : c.addAll(CORE))).then(() => self.clients.claim())); });

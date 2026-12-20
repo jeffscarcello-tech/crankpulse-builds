@@ -1,0 +1,303 @@
+/* CrankPulse ride screen: GPS watching, the swipeable data pages, controls, alerts, crash recovery, and the riding settings. */
+(function (root) {
+  const CP = root.CP = root.CP || {};
+  const U = CP.u, A = () => CP.app;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
+  const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
+  const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {} };
+  function S() { const st = A().st(); const r = Object.assign({}, DEFAULTS, st.ride || {}); r.remind = Object.assign({}, DEFAULTS.remind, r.remind); r.pages = r.pages || {}; st.ride = r; return r; }
+  const pagesFor = p => (S().pages[p] && S().pages[p].length ? S().pages[p] : CP.defaultPages(p));
+  const R = { rec: null, watch: null, gps: { state: 'idle', acc: null }, ticker: null, wake: null, pg: 0, map: null, cells: [], al: {}, lastSave: 0, lastElev: 0, scrollT: null, mounted: false, recover: null, ctlKey: '', sunAt: 0, sun: null, battery: null, touchT: 0, hiddenAt: 0, profile: null, mapN: 0 };
+  const GPS_PROFILE = p => CP.profiles[p].gps !== false;
+
+  function opts() { const s = S(); return { weightKg: s.weight, autoPause: s.autoPause, autoLapM: s.autoLapKm * 1000, autoLapPos: !!s.autoLapStart }; }
+  function newRec(pre) { const r = new CP.Recorder(opts()); if (pre) r.pre = pre; return r; }
+  function active() { return !!R.rec && R.rec.status !== 'idle' && R.rec.status !== 'stopped'; }
+  function profile() { return R.profile || S().profile; }
+
+  /* ---------- GPS ---------- */
+  function gpsOn() {
+    if (R.watch != null) return;
+    if (!navigator.geolocation) { R.gps = { state: 'none', acc: null }; return; }
+    if (R.gps.state !== 'ok') R.gps = { state: 'wait', acc: null };
+    R.watch = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  }
+  function gpsOff() { if (R.watch != null) { try { navigator.geolocation.clearWatch(R.watch); } catch (e) {} R.watch = null; } }
+  function onPos(p) {
+    const c = p.coords, f = { t: p.timestamp || now(), lat: c.latitude, lon: c.longitude, alt: c.altitude == null ? undefined : c.altitude, acc: c.accuracy, spd: c.speed == null ? undefined : c.speed };
+    R.gps = { state: 'ok', acc: c.accuracy };
+    if (!R.rec) R.rec = newRec();
+    const n = R.rec.points.length; R.rec.fix(f);
+    if (R.map) { R.map.setPos(f.lat, f.lon); if (R.rec.points.length > n) { const q = R.rec.points[R.rec.points.length - 1]; R.map.addPoint(q.lat, q.lon); } }
+    paintGps();
+  }
+  function onErr(e) { R.gps = { state: e && e.code === 1 ? 'denied' : 'wait', acc: null }; paintGps(); }
+  function gpsText() {
+    const g = R.gps, a = g.acc;
+    if (g.state === 'denied') return { cls: 'bad', short: 'No location', long: 'Location is off for this app. On iPhone: Settings, Privacy & Security, Location Services, then turn it on for your browser (or for CrankPulse).' };
+    if (g.state === 'none') return { cls: 'bad', short: 'No GPS', long: 'This browser cannot give a location.' };
+    if (g.state !== 'ok') return { cls: 'wait', short: 'GPS…', long: 'Looking for GPS. A clear view of the sky helps.' };
+    const m = Math.round(a);
+    return a <= 12 ? { cls: 'good', short: 'GPS ±' + m + ' m', long: 'GPS ready (±' + m + ' m)' } : a <= 35 ? { cls: 'ok', short: 'GPS ±' + m + ' m', long: 'GPS is OK (±' + m + ' m). It gets better after a minute outside.' } : { cls: 'weak', short: 'GPS ±' + m + ' m', long: 'GPS is weak (±' + m + ' m). Wait a little for a better fix.' };
+  }
+  function paintGps() {
+    const t = gpsText(), a = $('#rGps'), b = $('#gpsLine');
+    if (a) { a.textContent = profile() && !GPS_PROFILE(profile()) ? 'Indoor' : t.short; a.className = 'gps ' + (GPS_PROFILE(profile()) ? t.cls : 'good'); }
+    if (b) { b.textContent = GPS_PROFILE(S().profile) ? t.long : 'Indoor ride: no GPS needed. Time and calories are recorded.'; b.className = 'gpsl ' + (GPS_PROFILE(S().profile) ? t.cls : 'good'); }
+  }
+
+  /* ---------- sound, wake lock, vibration ---------- */
+  function beep(n) {
+    try {
+      const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
+      R.ac = R.ac || new C(); const ac = R.ac; if (ac.state === 'suspended') ac.resume();
+      const t0 = ac.currentTime;
+      for (let i = 0; i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(), s = t0 + i * 0.22; o.frequency.value = i % 2 ? 1320 : 990; g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.4, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.18); o.connect(g); g.connect(ac.destination); o.start(s); o.stop(s + 0.2); }
+    } catch (e) {}
+  }
+  function wakeOn() { try { if (navigator.wakeLock && !R.wake) navigator.wakeLock.request('screen').then(w => { R.wake = w; w.addEventListener('release', () => { R.wake = null; }); }).catch(() => {}); } catch (e) {} }
+  function wakeOff() { try { if (R.wake) { R.wake.release().catch(() => {}); R.wake = null; } } catch (e) {} }
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {} }
+
+  /* ---------- the ride screen ---------- */
+  const cellHtml = id => { const f = CP.fields.by(id); return '<div class="cell" data-f="' + id + '"><div class="lb">' + U.esc(f.name) + '</div><div class="vl"><span>' + U.NA + '</span></div><div class="un">' + U.esc(f.unit) + '</div></div>'; };
+  function pageHtml(p) {
+    if (p.t === 'map') return '<div class="mapw"><div class="mapc" id="rMap"></div><div class="mapb"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button id="mRe" aria-label="Centre on me" hidden>◎</button></div></div>';
+    if (p.t === 'elev') return '<div class="elw"><canvas class="elc"></canvas><div class="elt" id="rElT"></div></div>';
+    return '<div class="grid g' + p.n + '">' + CP.cells(p).map(cellHtml).join('') + '</div>';
+  }
+  function fitCell(c) {
+    const box = c.el, vl = c.vs.parentNode, w = box.clientWidth - 14, h = box.clientHeight - 38;
+    if (w <= 0 || h <= 0) return;
+    let fs = Math.max(14, Math.min(h * 0.86, w * 0.9, 150)); vl.style.fontSize = fs + 'px';
+    const sw = c.vs.getBoundingClientRect().width; if (sw > w) { fs = Math.max(10, Math.floor(fs * w / sw)); vl.style.fontSize = fs + 'px'; }
+  }
+  function fitAll() { R.cells.forEach(c => { c.len = c.txt ? c.txt.length : -1; fitCell(c); }); }
+
+  function mount(app) {
+    const pages = pagesFor(profile());
+    R.mapN = 0;
+    app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rClk" class="rclk"></span></div>' +
+      '<div class="pages" id="rPages">' + pages.map((p, i) => '<section class="pg" data-i="' + i + '">' + pageHtml(p) + '</section>').join('') + '</div>' +
+      '<div class="dots" id="rDots">' + pages.map((p, i) => '<button data-i="' + i + '" aria-label="Screen ' + (i + 1) + '" aria-current="' + (i === R.pg) + '"></button>').join('') + '</div>' +
+      '<div class="ralert" id="rAlert" hidden></div><div class="row ctl" id="rCtl"></div></div>';
+    R.mounted = true; R.ctlKey = '';
+    if (R.pg >= pages.length) R.pg = 0;
+    R.cells = $$('.cell', app).map(el => ({ el, def: CP.fields.by(el.dataset.f), vs: $('.vl span', el), txt: '', len: -1 }));
+    const pgs = $('#rPages'); pgs.scrollLeft = R.pg * pgs.clientWidth;
+    pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
+    pgs.addEventListener('pointerdown', () => { R.touchT = now(); });
+    $$('#rDots button').forEach(b => { b.onclick = () => { R.touchT = now(); pgs.scrollTo({ left: +b.dataset.i * pgs.clientWidth, behavior: 'smooth' }); }; });
+    $('#rAlert').onclick = () => { $('#rAlert').hidden = true; };
+    const mc = $('#rMap');
+    if (mc) {
+      CP.map.create(mc, {}).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon);
+        m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; };
+        $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
+    }
+    const v0 = R.rec.get(now()), r = S().remind; R.al = { time: r.time ? Math.floor(v0.timer / 60000 / r.time) : 0, dist: r.dist ? Math.floor(v0.distance / 1000 / r.dist) : 0, eat: r.eat ? Math.floor(v0.timer / 60000 / r.eat) : 0, drink: r.drink ? Math.floor(v0.timer / 60000 / r.drink) : 0, kcal: r.kcal ? Math.floor(v0.calories / r.kcal) : 0 };
+    clearInterval(R.ticker); R.ticker = setInterval(tick, 500);
+    clearInterval(R.scrollT); const as = S().autoScroll;
+    if (as > 0) R.scrollT = setInterval(() => { if (now() - R.touchT < 10000 || !R.mounted) return; const n = $$('.pg').length; if (n < 2) return; pgs.scrollTo({ left: ((R.pg + 1) % n) * pgs.clientWidth, behavior: 'smooth' }); }, as * 1000);
+    paintGps(); tick(true); setTimeout(fitAll, 30);
+  }
+  function unmount() {
+    clearInterval(R.ticker); clearInterval(R.scrollT); R.ticker = R.scrollT = null; R.mounted = false;
+    if (R.map) { R.map.destroy(); R.map = null; } R.cells = [];
+  }
+  function ctx(t) {
+    const f = R.rec.lastFix;
+    if (f && t - R.sunAt > 60000) { R.sunAt = t; try { R.sun = CP.geo.sun(new Date(t), f.lat, f.lon); } catch (e) { R.sun = null; } }
+    return { now: t, sun: f ? R.sun : null, battery: R.battery };
+  }
+  const STAT = { recording: 'RECORDING', paused: 'PAUSED', autopaused: 'AUTO-PAUSED' };
+  function tick(force) {
+    if (!R.mounted || !R.rec) return;
+    const t = now(), v = R.rec.get(t), c = ctx(t);
+    R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
+    const st = $('#rSt'); if (st) { st.textContent = STAT[v.status] || ''; st.className = 'rstat ' + v.status; }
+    const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
+    paintCtl();
+    const el = $('#rElT'); if (el) el.textContent = v.alt == null ? 'No elevation yet' : 'Grade ' + v.grade.toFixed(1) + '%   Ascent ' + U.int(v.ascent) + ' m   Now ' + U.int(v.alt) + ' m';
+    if (force || t - R.lastElev > 5000) { R.lastElev = t; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, v.distance); }
+    if (v.status === 'recording') alerts(v);
+    if (t - R.lastSave > 15000) persist();
+  }
+  function alerts(v) {
+    const r = S().remind, a = R.al;
+    const chk = (k, val, every, msg) => { if (!(every > 0)) return; const n = Math.floor(val / every); if (n > (a[k] || 0)) { a[k] = n; fire(msg); } };
+    chk('time', v.timer / 60000, r.time, 'Ride time ' + U.time(v.timer)); chk('dist', v.distance / 1000, r.dist, U.dist(v.distance) + ' km done');
+    chk('eat', v.timer / 60000, r.eat, 'Time to eat'); chk('drink', v.timer / 60000, r.drink, 'Time to drink'); chk('kcal', v.calories, r.kcal, U.int(v.calories) + ' kcal burned');
+  }
+  function fire(msg) { const e = $('#rAlert'); if (!e) return; e.textContent = msg; e.hidden = false; if (S().sound) beep(3); buzz(); clearTimeout(R.alT); R.alT = setTimeout(() => { e.hidden = true; }, 8000); }
+  function paintCtl() {
+    const s = R.rec.status, key = s === 'recording' ? 'rec' : 'pau'; if (key === R.ctlKey) return; R.ctlKey = key;
+    $('#rCtl').innerHTML = '<button class="btn' + (key === 'pau' ? ' pri' : '') + '" id="cP">' + (key === 'rec' ? 'Pause' : 'Resume') + '</button><button class="btn" id="cL">Lap</button><button class="btn" id="cB">Bell</button><button class="btn bad" id="cS">Stop</button>';
+    $('#cP').onclick = () => { const t = now(); if (R.rec.status === 'recording') R.rec.pause(t, 'manual'); else R.rec.resume(t); persist(); tick(); };
+    $('#cL').onclick = () => { R.rec.lap(now()); const l = R.rec.curLap(); A().toast('Lap ' + l.n + ' started'); persist(); };
+    $('#cB').onclick = () => { if (S().sound) beep(2); A().toast('Ding ding!', 1200); };
+    $('#cS').onclick = stopSheet;
+  }
+
+  /* ---------- starting, stopping, saving ---------- */
+  function persist() { if (!R.rec || !active()) return; R.lastSave = now(); CP.store.putActive({ profile: profile(), savedAt: now(), state: R.rec.save() }).catch(() => {}); }
+  function start() {
+    const p = S().profile;
+    if (GPS_PROFILE(p) && R.gps.state !== 'ok') {
+      A().sheet('<h3>No GPS yet</h3><p class="dim">' + U.esc(gpsText().long) + ' You can start now and the route is recorded as soon as GPS arrives.</p><div class="row"><button class="btn" id="gsNo">Wait</button><button class="btn pri" id="gsGo">Start anyway</button></div>');
+      $('#gsNo').onclick = A().closeSheet; $('#gsGo').onclick = () => { A().closeSheet(); go(); }; return;
+    }
+    go();
+  }
+  function go() {
+    const p = S().profile; R.profile = p; beep(0);
+    const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null); R.rec.lastFix = pre || null; R.rec.profile = p;
+    R.rec.start(now()); R.pg = 0; if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist(); A().render();
+  }
+  function stopSheet() {
+    const rec = R.rec; if (rec.status === 'recording') rec.pause(now(), 'manual');
+    const v = rec.get(now()), short = v.distance < 100 && v.timer < 60000;
+    A().sheet('<h3>End this ride?</h3><p class="dim">' + U.dist(v.distance) + ' km in ' + U.time(v.timer) + (short ? '. This ride is very short.' : '') + '</p><label for="rdName" class="dim">Name</label><input class="field" id="rdName" maxlength="60" value="' + U.esc(defaultName(rec)) + '">' +
+      '<button class="btn pri" id="sSave">Save ride</button><p></p><div class="row"><button class="btn" id="sRes">Keep riding</button><button class="btn bad" id="sDis">Discard</button></div>');
+    $('#sRes').onclick = () => { A().closeSheet(); rec.resume(now()); R.ctlKey = ''; persist(); tick(); };
+    $('#sSave').onclick = () => finish(($('#rdName').value || '').trim() || defaultName(rec));
+    $('#sDis').onclick = () => { A().sheet('<h3>Discard this ride?</h3><p class="dim">The ride is deleted. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Go back</button><button class="btn bad" id="dYes">Discard</button></div>'); $('#dNo').onclick = stopSheet; $('#dYes').onclick = () => { A().closeSheet(); end(null); }; };
+  }
+  function defaultName(rec) { const h = new Date(rec.startT || now()).getHours(); return (h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night') + ' ' + CP.profiles[profile()].name + ' ride'; }
+  function finish(name) {
+    const rec = R.rec; rec.stop(now());
+    const ride = rec.ride({ id: 'r' + rec.startT, name, profile: profile(), weightKg: S().weight, build: CP.build });
+    CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
+  }
+  function end(savedId) {
+    unmount(); wakeOff(); clearTimeout(R.alT); const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre); R.rec.lastFix = pre || null; R.profile = null; R.ctlKey = '';
+    CP.store.clearActive().catch(() => {}); R.recover = null;
+    if (savedId) { A().toast('Ride saved'); CP.history.open(savedId); A().go('history'); } else { A().toast('Ride discarded'); A().go('ride'); }
+  }
+
+  /* ---------- an interrupted ride (the app closed or the phone restarted) ---------- */
+  function checkRecover() {
+    return CP.store.getActive().then(a => { if (a && a.state && (a.state.status === 'recording' || a.state.status === 'paused' || a.state.status === 'autopaused') && !active()) { R.recover = a; A().render(); } }).catch(() => {});
+  }
+  function recoverHtml() {
+    const a = R.recover, s = a.state, d = (s.dist || 0), tm = s.timer || 0;
+    return '<div class="card"><h2>Ride interrupted</h2><p>A ride was in progress when the app closed: <b>' + U.dist(d) + ' km</b> in <b>' + U.time(tm) + '</b>, started ' + U.esc(U.dateTime(s.startT)) + '.</p><button class="btn pri" id="rcGo">Continue this ride</button><p></p><div class="row"><button class="btn" id="rcSave">Save it</button><button class="btn bad" id="rcDis">Discard</button></div></div>';
+  }
+  function recoverRec() {
+    const a = R.recover, rec = CP.Recorder.load(a.state, opts()); const lastT = rec.points.length ? rec.points[rec.points.length - 1].t : rec.lastT;
+    if (rec.status === 'recording') { rec.status = 'paused'; rec.events.push({ t: lastT, type: 'stop' }); }
+    rec.last = null; rec.slowSince = null; rec.lastT = lastT; rec.profile = a.profile; return rec;
+  }
+  function bindRecover() {
+    const a = R.recover; if (!a) return;
+    $('#rcGo').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.recover = null; R.pg = 0; if (GPS_PROFILE(R.profile)) gpsOn(); wakeOn(); A().render(); };
+    $('#rcSave').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.recover = null; finish(defaultName(R.rec)); };
+    $('#rcDis').onclick = () => { A().sheet('<h3>Discard the interrupted ride?</h3><p class="dim">It is deleted. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Go back</button><button class="btn bad" id="dYes">Discard</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { A().closeSheet(); R.recover = null; CP.store.clearActive().catch(() => {}); A().render(); }; };
+  }
+
+  /* ---------- the Ride tab before a ride ---------- */
+  function idleHtml() {
+    const s = S();
+    return (R.recover ? recoverHtml() : '') +
+      '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
+      '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
+      '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
+  }
+  function bindIdle() {
+    $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
+    $('#rStart').onclick = start; bindRecover();
+    if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
+  }
+  function leave() { if (!active()) gpsOff(); }
+
+  /* ---------- riding settings (shown in Settings) ---------- */
+  const descPage = p => p.t === 'map' ? 'Map' : p.t === 'elev' ? 'Elevation profile' : p.n + (p.n === 1 ? ' field: ' : ' fields: ') + CP.cells(p).map(i => CP.fields.by(i).name).join(', ');
+  function settingsHtml() {
+    const s = S(), lap = s.autoLapStart ? 'At the start point' : s.autoLapKm ? 'Every ' + s.autoLapKm + ' km' : 'Off', rm = s.remind, rn = Object.keys(rm).filter(k => rm[k] > 0).length;
+    return '<div class="card"><h2>Riding</h2><div class="list">' +
+      '<button class="item" id="rsW"><span class="l"><b>Your weight</b><small>Used for calories</small></span><span class="r">' + s.weight + ' kg</span></button>' +
+      '<button class="item" id="rsAP"><span class="l"><b>Auto-pause</b><small>Stops the timer when you stop</small></span><span class="r">' + (s.autoPause ? 'On' : 'Off') + '</span></button>' +
+      '<button class="item" id="rsAL"><span class="l"><b>Auto-lap</b></span><span class="r">' + lap + '</span></button>' +
+      '<button class="item" id="rsAS"><span class="l"><b>Auto-scroll screens</b></span><span class="r">' + (s.autoScroll ? 'Every ' + s.autoScroll + ' s' : 'Off') + '</span></button>' +
+      '<button class="item" id="rsRM"><span class="l"><b>Reminders</b><small>Time, distance, eat, drink, calories</small></span><span class="r">' + (rn ? rn + ' on' : 'Off') + '</span></button>' +
+      '<button class="item" id="rsSD"><span class="l"><b>Sounds</b></span><span class="r">' + (s.sound ? 'On' : 'Off') + '</span></button>' +
+      '<button class="item" id="rsPG"><span class="l"><b>Ride screens</b><small>Choose what each screen shows</small></span></button></div></div>';
+  }
+  function bindSettings() {
+    const done = () => { A().save(); A().render(); };
+    $('#rsW').onclick = () => { A().sheet('<h3>Your weight</h3><p class="dim">Calories are worked out from your weight and speed.</p><input class="field" id="wIn" type="number" inputmode="decimal" min="30" max="250" value="' + S().weight + '"><div class="err" id="wErr"></div><div class="row"><button class="btn" id="wNo">Cancel</button><button class="btn pri" id="wOk">Save</button></div>');
+      $('#wNo').onclick = A().closeSheet; $('#wOk').onclick = () => { const w = parseFloat($('#wIn').value); if (!(w >= 30 && w <= 250)) return ($('#wErr').textContent = 'Enter a weight between 30 and 250 kg.'); S().weight = Math.round(w * 10) / 10; A().closeSheet(); done(); }; };
+    $('#rsAP').onclick = () => A().choose('Auto-pause', [['1', 'On'], ['0', 'Off']], S().autoPause ? '1' : '0', v => { S().autoPause = v === '1'; done(); });
+    $('#rsAL').onclick = () => A().choose('Auto-lap', [['off', 'Off'], ['1', 'Every 1 km'], ['2', 'Every 2 km'], ['5', 'Every 5 km'], ['10', 'Every 10 km'], ['start', 'At the start point']], S().autoLapStart ? 'start' : S().autoLapKm ? String(S().autoLapKm) : 'off', v => { const s = S(); s.autoLapStart = v === 'start'; s.autoLapKm = /^\d+$/.test(v) ? +v : 0; done(); });
+    $('#rsAS').onclick = () => A().choose('Auto-scroll screens', [['0', 'Off'], ['5', 'Every 5 seconds'], ['10', 'Every 10 seconds'], ['15', 'Every 15 seconds'], ['30', 'Every 30 seconds']], String(S().autoScroll), v => { S().autoScroll = +v; done(); });
+    $('#rsSD').onclick = () => A().choose('Sounds', [['1', 'On'], ['0', 'Off']], S().sound ? '1' : '0', v => { S().sound = v === '1'; done(); });
+    $('#rsRM').onclick = () => {
+      const r = S().remind, row = (k, l, u) => '<label class="dim" for="rm_' + k + '">' + l + '</label><input class="field" id="rm_' + k + '" type="number" inputmode="numeric" min="0" max="999" placeholder="Off" value="' + (r[k] || '') + '" aria-label="' + l + ' (' + u + ')">';
+      A().sheet('<h3>Reminders</h3><p class="dim">A beep and a message while you ride. Leave empty for off.</p>' + row('time', 'Every … minutes of riding', 'minutes') + row('dist', 'Every … km', 'km') + row('eat', 'Eat every … minutes', 'minutes') + row('drink', 'Drink every … minutes', 'minutes') + row('kcal', 'Every … calories', 'kcal') + '<div class="row"><button class="btn" id="rmNo">Cancel</button><button class="btn pri" id="rmOk">Save</button></div>');
+      $('#rmNo').onclick = A().closeSheet; $('#rmOk').onclick = () => { const o = {}; ['time', 'dist', 'eat', 'drink', 'kcal'].forEach(k => { const n = parseFloat($('#rm_' + k).value); o[k] = n > 0 ? n : 0; }); S().remind = o; A().closeSheet(); done(); };
+    };
+    $('#rsPG').onclick = () => editor(S().profile);
+  }
+  function setPages(p, arr) { const s = S(); s.pages[p] = arr; A().save(); }
+  function editor(p) {
+    const pages = pagesFor(p);
+    A().sheet('<h3>Ride screens</h3><div class="seg" id="edPf">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (k === p) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
+      '<div class="list">' + pages.map((q, i) => '<div class="item"><button class="l edl" data-e="' + i + '"><b>Screen ' + (i + 1) + '</b><small>' + U.esc(descPage(q)) + '</small></button><button class="mini" data-u="' + i + '" aria-label="Move up">↑</button><button class="mini" data-d="' + i + '" aria-label="Move down">↓</button><button class="mini" data-x="' + i + '" aria-label="Delete">✕</button></div>').join('') + '</div><p></p>' +
+      '<div class="row"><button class="btn" id="edAdd">Add</button><button class="btn" id="edRst">Reset</button><button class="btn pri" id="edOk">Done</button></div>');
+    $$('#edPf button').forEach(b => { b.onclick = () => editor(b.dataset.p); });
+    $$('.edl').forEach(b => { b.onclick = () => pageEditor(p, +b.dataset.e); });
+    $$('button[data-u]').forEach(b => { b.onclick = () => { const i = +b.dataset.u, a = pages.slice(); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; setPages(p, a); } editor(p); }; });
+    $$('button[data-d]').forEach(b => { b.onclick = () => { const i = +b.dataset.d, a = pages.slice(); if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; setPages(p, a); } editor(p); }; });
+    $$('button[data-x]').forEach(b => { b.onclick = () => { const a = pages.slice(); if (a.length <= 1) { A().toast('Keep at least one screen'); return; } a.splice(+b.dataset.x, 1); setPages(p, a); editor(p); }; });
+    $('#edAdd').onclick = () => { const a = pages.slice(); if (a.length >= 8) { A().toast('At most 8 screens'); return; } a.push({ t: 'fields', n: 4, f: ['speed', 'distance', 'rideTime', 'avgSpeed'] }); setPages(p, a); pageEditor(p, a.length - 1); };
+    $('#edRst').onclick = () => { const s = S(); delete s.pages[p]; A().save(); editor(p); };
+    $('#edOk').onclick = () => { A().closeSheet(); A().render(); };
+  }
+  function pageEditor(p, i) {
+    const pages = pagesFor(p).slice(), q = pages[i]; if (!q) return editor(p);
+    const sel = (k, cur) => '<select class="field" data-c="' + k + '" aria-label="Field ' + (k + 1) + '">' + CP.fields.list.map(f => '<option value="' + f.id + '"' + (f.id === cur ? ' selected' : '') + '>' + U.esc(f.name) + '</option>').join('') + '</select>';
+    let h = '<h3>Screen ' + (i + 1) + '</h3><div class="seg" id="pgT">' + [['fields', 'Fields'], ['map', 'Map'], ['elev', 'Elevation']].map(x => '<button data-t="' + x[0] + '" aria-pressed="' + (q.t === x[0]) + '">' + x[1] + '</button>').join('') + '</div>';
+    if (q.t === 'fields') { h += '<p class="dim">Fields on this screen</p><div class="seg" id="pgN" style="flex-wrap:wrap">' + CP.fields.sizes.map(n => '<button data-n="' + n + '" aria-pressed="' + (q.n === n) + '">' + n + '</button>').join('') + '</div><p></p>' + CP.cells(q).map((id, k) => sel(k, id)).join(''); }
+    h += '<div class="row"><button class="btn pri" id="peOk">Done</button></div>';
+    A().sheet(h);
+    const put = o => { const cur = pagesFor(p).slice(); cur[i] = o; setPages(p, cur); pageEditor(p, i); };
+    $$('#pgT button').forEach(b => { b.onclick = () => { const c = pagesFor(p)[i]; put(b.dataset.t === 'fields' ? { t: 'fields', n: c.n || 4, f: c.f || CP.cells({ n: 4, f: [] }) } : { t: b.dataset.t, n: c.n, f: c.f }); }; });
+    $$('#pgN button').forEach(b => { b.onclick = () => { const n = +b.dataset.n, cur = CP.cells(pagesFor(p)[i]), f = []; for (let k = 0; k < n; k++) f.push(cur[k] || 'speed'); put({ t: 'fields', n, f }); }; });
+    $$('select[data-c]').forEach(s => { s.onchange = () => { const cur = pagesFor(p).slice(), f = CP.cells(cur[i]); f[+s.dataset.c] = s.value; cur[i] = { t: 'fields', n: cur[i].n, f }; setPages(p, cur); }; });
+    $('#peOk').onclick = () => editor(p);
+  }
+
+  /* ---------- elevation chart (also used on the ride detail) ---------- */
+  CP.elevChart = function (cv, points, curDist) {
+    const dpr = root.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const cs = getComputedStyle(document.documentElement), acc = cs.getPropertyValue('--acc').trim() || '#d7ff3a', dim = cs.getPropertyValue('--dim').trim() || '#999', line = cs.getPropertyValue('--line').trim() || '#333';
+    const pts = points.filter(p => p.alt != null && p.d != null); g.font = '12px -apple-system,sans-serif'; g.textBaseline = 'middle';
+    if (pts.length < 2) { g.fillStyle = dim; g.textAlign = 'center'; g.fillText('The elevation profile appears as you ride', w / 2, h / 2); return; }
+    const step = Math.max(1, Math.floor(pts.length / 300)), s = []; for (let i = 0; i < pts.length; i += step) s.push(pts[i]); s.push(pts[pts.length - 1]);
+    let lo = Infinity, hi = -Infinity; s.forEach(p => { lo = Math.min(lo, p.alt); hi = Math.max(hi, p.alt); }); if (hi - lo < 10) { const m = (hi + lo) / 2; lo = m - 5; hi = m + 5; }
+    const L = 38, T = 10, B = 22, W = w - L - 8, H = h - T - B, d0 = s[0].d, d1 = Math.max(s[s.length - 1].d, d0 + 1);
+    const X = d => L + (d - d0) / (d1 - d0) * W, Y = a => T + H - (a - lo) / (hi - lo) * H;
+    g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); [0, 0.5, 1].forEach(f => { const y = T + H * f; g.moveTo(L, y); g.lineTo(L + W, y); }); g.stroke();
+    g.fillStyle = dim; g.textAlign = 'right'; g.fillText(Math.round(hi) + ' m', L - 4, T); g.fillText(Math.round(lo) + ' m', L - 4, T + H);
+    g.textAlign = 'left'; g.fillText(U.dist(d0) + ' km', L, h - 8); g.textAlign = 'right'; g.fillText(U.dist(d1) + ' km', L + W, h - 8);
+    g.beginPath(); s.forEach((p, i) => { i ? g.lineTo(X(p.d), Y(p.alt)) : g.moveTo(X(p.d), Y(p.alt)); });
+    g.lineTo(X(s[s.length - 1].d), T + H); g.lineTo(X(s[0].d), T + H); g.closePath(); const gr = g.createLinearGradient(0, T, 0, T + H); gr.addColorStop(0, acc + '99'); gr.addColorStop(1, acc + '10'); g.fillStyle = gr; g.fill();
+    g.beginPath(); s.forEach((p, i) => { i ? g.lineTo(X(p.d), Y(p.alt)) : g.moveTo(X(p.d), Y(p.alt)); }); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
+    if (curDist != null) { const l = s[s.length - 1]; g.beginPath(); g.arc(X(l.d), Y(l.alt), 4, 0, 7); g.fillStyle = '#fff'; g.fill(); }
+  };
+
+  /* ---------- wiring ---------- */
+  document.addEventListener('visibilitychange', () => {
+    if (!active()) return;
+    if (document.visibilityState === 'hidden') { R.hiddenAt = now(); persist(); }
+    else { wakeOn(); if (R.hiddenAt && now() - R.hiddenAt > 10000) A().toast('The screen was off for ' + U.time(now() - R.hiddenAt) + '. That time is not counted.', 6000); R.hiddenAt = 0; setTimeout(fitAll, 50); }
+  });
+  root.addEventListener('pagehide', persist);
+  root.addEventListener('resize', () => { if (R.mounted) { setTimeout(() => { fitAll(); if (R.map) R.map.invalidate(); const pgs = $('#rPages'); if (pgs) pgs.scrollLeft = R.pg * pgs.clientWidth; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, R.rec.dist); }, 80); } });
+  try { if (navigator.getBattery) navigator.getBattery().then(b => { R.battery = b.level; b.addEventListener('levelchange', () => { R.battery = b.level; }); }).catch(() => {}); } catch (e) {}
+
+  CP.ride = { active, mount, unmount, idleHtml, bindIdle, leave, checkRecover, settingsHtml, bindSettings, gpsOff, tick, state: () => R, beep };
+})(typeof window !== 'undefined' ? window : globalThis);

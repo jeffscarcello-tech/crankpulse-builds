@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { startSite, installBuild, load, makeD1, fakeGithub } from './harness.mjs';
+import fs from 'node:fs';
+const BUILD = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).build;
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
 let pass = 0; const t = async (n, f) => { try { await f(); pass++; console.log('ok  ', n); } catch (e) { console.log('FAIL', n, '\n  ', e.message); process.exitCode = 1; } };
 const site = await startSite();
@@ -7,12 +9,12 @@ const j = (p, o = {}, ip) => fetch(site.url + p, Object.assign({ headers: Object
 const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { method: o.method || 'GET', headers: Object.assign({ 'Content-Type': 'application/json', 'x-test-ip': ip || '9.9.9.9' }, o.headers || {}), body: o.body }); return { s: r.status, h: r.headers, j: await r.json().catch(() => null), r }; };
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
-await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, 'cp-20261220a'); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, 'cp-20261220a'); assert.equal(h.j.loader, 'c1'); assert.match(h.j.updater.r, /installed/); });
+await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c1'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
-  const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, /cp-20261220a/); assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
-  assert.match(await (await fetch(site.url + '/sw.js')).text(), /crankpulse-cp-20261220a/);
+  assert.match(await (await fetch(site.url + '/sw.js')).text(), new RegExp('crankpulse-' + BUILD));
   assert.equal(JSON.parse(await (await fetch(site.url + '/manifest.webmanifest')).text()).name, 'CrankPulse');
   for (const p of ['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) { const b = Buffer.from(await (await fetch(site.url + p)).arrayBuffer()); assert.equal(b.subarray(1, 4).toString(), 'PNG', p); }
 });
@@ -65,7 +67,7 @@ await t('admin page: wrong password refused; right password with a good file ins
   const page = await fetch(site.url + '/admin'); assert.equal(page.status, 200); assert.equal(page.headers.get('x-frame-options'), 'DENY');
   const fs = await import('node:fs'); const file = fs.readFileSync(path.join(dist, 'app.json'));
   const post = async (pw, buf) => { const fd = new FormData(); fd.append('pw', pw); fd.append('f', new Blob([buf]), 'app.json'); const r = await fetch(site.url + '/admin', { method: 'POST', body: fd, headers: { 'x-test-ip': '4.4.4.4' } }); return r.text(); };
-  assert.equal(await post('nope', file), 'Wrong password'); assert.match(await post('pw', file), /Installed cp-20261220a/); assert.match(await post('pw', Buffer.from(JSON.stringify({ app: 'strokepulse', html: 'x', build: 'b' }))), /not a CrankPulse/); });
+  assert.equal(await post('nope', file), 'Wrong password'); assert.match(await post('pw', file), new RegExp('Installed ' + BUILD)); assert.match(await post('pw', Buffer.from(JSON.stringify({ app: 'strokepulse', html: 'x', build: 'b' }))), /not a CrankPulse/); });
 await t('admin: 10 tries from one address then locked out; another address is fine', async () => {
   const post = async ip => { const fd = new FormData(); fd.append('pw', 'bad'); const r = await fetch(site.url + '/admin', { method: 'POST', body: fd, headers: { 'x-test-ip': ip } }); return r.text(); };
   let last; for (let i = 0; i < 11; i++) last = await post('3.3.3.3'); assert.match(last, /Too many/); assert.equal(await post('3.3.3.4'), 'Wrong password'); });

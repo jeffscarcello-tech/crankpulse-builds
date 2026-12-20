@@ -5,6 +5,7 @@ import { startSite, installBuild } from '../harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(here, '..', '..', '..', 'dist'), DIST2 = process.env.DIST2 || '/tmp/cp-dist2', SHOTS = process.env.SHOTS || '/tmp/cp-shots';
 fs.mkdirSync(SHOTS, { recursive: true });
+const VER = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'version.json'), 'utf8')), BUILD = VER.build;
 let fails = 0, checks = 0; const log = (ok, n, extra) => { checks++; if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok || !extra ? '' : '\n     ' + extra)); };
 const site = await startSite(); await installBuild(site.DB, DIST);
 const browser = await chromium.launch();
@@ -47,7 +48,7 @@ for (const [name, w, h] of VIEWS) {
   log((await page.textContent('.top h1')) === 'CrankPulse', L + ' signed in, home shows');
   await layout(page, L + ' home'); await page.screenshot({ path: `${SHOTS}/${L}-3-home.png` });
   await page.tap('.tab[data-v=settings]'); await layout(page, L + ' settings'); await page.screenshot({ path: `${SHOTS}/${L}-4-settings.png`, fullPage: false });
-  log((await page.textContent('#verLine')).includes('cp-20261220a'), L + ' version is shown in Settings');
+  log((await page.textContent('#verLine')).includes(BUILD), L + ' version is shown in Settings');
   /* tap every control */
   await page.tap('#sName'); await page.fill('#nmIn', 'Jeff the very long named rider Scarcello'); await layout(page, L + ' name sheet'); await rowsEqual(page, L + ' name sheet'); await centered(page, L + ' name sheet'); await page.screenshot({ path: `${SHOTS}/${L}-5-namesheet.png` });
   await page.tap('#nmNo'); await page.tap('#sName'); await page.fill('#nmIn', 'Jeff the very long named rider Scarcello'); await page.tap('#nmOk'); await page.waitForFunction(() => document.querySelector('#sheet').style.display === 'none');
@@ -56,7 +57,7 @@ for (const [name, w, h] of VIEWS) {
   await page.tap('#sUpd'); await page.waitForFunction(() => /latest version/.test(document.querySelector('#updSmall').textContent)); log(true, L + ' Check for updates says latest');
   await page.tap('#sRep'); await page.fill('#rpA', 'It froze\non the map'); await page.fill('#rpB', 'Not freeze'); await layout(page, L + ' report sheet'); await rowsEqual(page, L + ' report sheet'); await centered(page, L + ' report sheet'); await page.screenshot({ path: `${SHOTS}/${L}-7-report.png` });
   const url = await page.evaluate(() => __CP.reportUrl('It froze\non the map', 'Not freeze')); const body = decodeURIComponent(url.split('body=')[1]);
-  log(url.startsWith('mailto:support@shotpulse.app?subject=CrankPulse%20problem%20(cp-20261220a)') && body.includes('1) What happened: It froze / on the map') && body.includes('\r\n') && body.includes('Build: 0.1 (cp-20261220a)') && !/jeff|@example/i.test(body), L + ' report email: address, subject, lines, details, no personal data');
+  log(url.startsWith('mailto:support@shotpulse.app?subject=CrankPulse%20problem%20(' + BUILD + ')') && body.includes('1) What happened: It froze / on the map') && body.includes('\r\n') && body.includes('Build: ' + VER.label + ' (' + BUILD + ')') && !/jeff|@example/i.test(body), L + ' report email: address, subject, lines, details, no personal data');
   await page.tap('#rpNo'); await page.tap('#sRep'); await page.tap('#rpGo'); await page.waitForFunction(() => document.querySelector('#sheet').style.display === 'none'); log(true, L + ' Open email closes the box');
   await page.tap('#sBk'); await page.waitForFunction(() => /Last backup/.test(document.querySelector('#bkSmall').textContent)); log(true, L + ' cloud backup done');
   await page.tap('#sRs'); await page.waitForSelector('#rsNo'); await rowsEqual(page, L + ' restore sheet'); await page.tap('#rsNo'); await page.tap('#sRs'); await page.tap('#rsOk'); await page.waitForFunction(() => /Restored/.test(document.querySelector('#toast').textContent)); log(await page.evaluate(() => !!__CP.st().token), L + ' restore keeps you signed in');
@@ -73,7 +74,7 @@ for (const [name, w, h] of VIEWS) {
   await page.goto(site.url + '/', { waitUntil: 'networkidle' }); await page.fill('#siEmail', 'upd@example.com'); await page.tap('#siGo'); await page.waitForSelector('#siCode');
   const code = (/code is (\d{6})/.exec(await page.textContent('#siBox')) || [])[1]; await page.fill('#siCode', code); await page.waitForSelector('.tabs');
   await page.waitForFunction(() => navigator.serviceWorker.controller || true); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);
-  log(await page.evaluate(() => caches.keys().then(k => k.includes('crankpulse-cp-20261220a'))), 'update: service worker cache named for this build');
+  log(await page.evaluate(b => caches.keys().then(k => k.includes('crankpulse-' + b)), BUILD), 'update: service worker cache named for this build');
   /* offline: reload still opens */
   await ctx.setOffline(true); await page.reload(); await page.waitForSelector('.tabs', { timeout: 8000 }).then(() => log(true, 'offline: app opens with no signal'), () => log(false, 'offline: app opens with no signal'));
   await page.tap('.tab[data-v=settings]'); await page.tap('#sUpd'); await page.waitForTimeout(300); log(/needs a connection/.test(await page.textContent('#updSmall')), 'update: no signal -> "needs a connection"');
