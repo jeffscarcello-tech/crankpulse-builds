@@ -1,0 +1,30 @@
+// Builds dist/app.json + dist/build.txt for the CrankPulse auto-updater.  Run: node source/build.mjs
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url)), out = process.env.CP_OUT || path.join(here, '..', 'dist');
+fs.mkdirSync(out, { recursive: true });
+const v = JSON.parse(fs.readFileSync(path.join(here, 'version.json'), 'utf8'));
+const build = process.env.CP_BUILD || v.build, label = process.env.CP_LABEL || v.label;   // overrides are for tests only
+if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
+if (/['"]/.test(label)) throw new Error('no quotes in label');
+const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
+const read = f => fs.readFileSync(path.join(here, f), 'utf8');
+const html = sub(read('index.html')), sw = sub(read('sw.js')), svg = read('icon.svg');
+if (/__BUILD__|__LABEL__/.test(html + sw)) throw new Error('placeholder left');
+const browser = await chromium.launch();
+async function png(size, square) {
+  const s = square ? svg.replace(/ rx="112"/, '') : svg;
+  const pg = await browser.newPage({ viewport: { width: size, height: size } });
+  await pg.setContent(`<body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px">${s.replace('<svg ', `<svg width="${size}" height="${size}" `)}</div>`);
+  const b = await pg.screenshot({ omitBackground: !square, clip: { x: 0, y: 0, width: size, height: size } });
+  await pg.close(); return b.toString('base64');
+}
+const manifest = JSON.stringify({ name: 'CrankPulse', short_name: 'CrankPulse', start_url: '/', scope: '/', display: 'standalone', background_color: '#0b0d0a', theme_color: '#0b0d0a',
+  icons: [{ src: `/icon-192.png?v=${build}`, sizes: '192x192', type: 'image/png' }, { src: `/icon-512.png?v=${build}`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
+const app = { app: 'crankpulse', build, label, html, sw, manifest, icon_svg: svg, i192: await png(192), i512: await png(512, true), apple: await png(180, true), files: {} };
+await browser.close();
+fs.writeFileSync(path.join(out, 'app.json'), JSON.stringify(app));
+fs.writeFileSync(path.join(out, 'build.txt'), build + '\n');
+console.log('built', build, label, JSON.stringify(app).length, 'bytes');

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b0d0a"/>
+  <!-- chainring with a pulse line through it -->
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#d7ff3a" stroke-width="26"/>
+  <g fill="#d7ff3a"><circle cx="256" cy="86" r="16"/><circle cx="256" cy="426" r="16"/><circle cx="86" cy="256" r="16"/><circle cx="426" cy="256" r="16"/></g>
+  <polyline points="120,262 206,262 236,196 280,330 312,250 392,250" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
