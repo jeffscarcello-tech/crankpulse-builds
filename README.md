@@ -5,6 +5,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 ## Recent changes
 - Dec 20 2026, cp-20261220a (v0.1), loader c1: base app (sign-in, backup, updates, report a problem, themes).
 - Dec 20 2026, cp-20261220b (v0.2), loader c1: ride screen, GPS recording, map, ride history, FIT/GPX/TCX export (step 3 of the brief).
+- Dec 20 2026, cp-20261220c (v0.2.1): new logo (chainring, crank arm and pedal).
 
 ## How it works
 - `source/index.html` is the whole app (inline CSS and JS). `source/sw.js` is the offline service worker (cache `crankpulse-<build>`).
