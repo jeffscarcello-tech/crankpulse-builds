@@ -2,12 +2,15 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c1';
+const LOADER = 'c2';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
 const MAX_DEVICES = 5;            // phones signed in per rider account
 const MAX_BACKUP = 1900000;       // bytes of cloud backup per rider
+const MAX_RIDE = 1900000;         // bytes of one stored ride
+const MAX_RIDES = 5000;           // rides kept per rider account
+const MAX_SETTINGS = 200000;      // bytes of synced rider settings
 const SALT = 'crankpulse:';
 /* Email: set RESEND_API_KEY (secret) and MAIL_FROM (e.g. "CrankPulse <hello@yourdomain>") for real mail.
    TEST SITE ONLY: DEV_CODES=1 returns the code on screen when no mail is set up. Never set it on the live site. */
@@ -31,7 +34,9 @@ async function ensure(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS logins (email TEXT PRIMARY KEY, code TEXT NOT NULL, exp INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)'),
     db.prepare('CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, uid TEXT NOT NULL, device TEXT NOT NULL DEFAULT \'\', created INTEGER NOT NULL, last INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS backups (uid TEXT PRIMARY KEY, d TEXT NOT NULL, at INTEGER NOT NULL)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL)')
+    db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS rides (uid TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, m TEXT NOT NULL, d TEXT NOT NULL, PRIMARY KEY (uid, id))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS usettings (uid TEXT PRIMARY KEY, d TEXT NOT NULL, at INTEGER NOT NULL)')
   ]);
 }
 let ensured = false;
@@ -56,10 +61,12 @@ async function who(request, env) {
   return r ? Object.assign({ th }, r) : null;
 }
 
-async function sendMail(env, to, code) {
+async function sendMail(env, to, code, by, byShort) {
   const from = env.MAIL_FROM;
-  const subject = 'Your CrankPulse code: ' + code;
-  const text = 'Your CrankPulse sign-in code is ' + code + '.\nIt works for ' + CODE_MINUTES + ' minutes. If you did not ask for it, ignore this email.';
+  const subject = by ? 'CrankPulse: ' + byShort + ' wants to add you as a rider' : 'Your CrankPulse code: ' + code;
+  const text = by
+    ? by + ' wants to add you as a rider on their phone in CrankPulse. Your rides from that phone will be saved to your own CrankPulse account.\n\nIf that is OK, give them this code: ' + code + '\nIt works for ' + CODE_MINUTES + ' minutes. If you do not know them, ignore this email.'
+    : 'Your CrankPulse sign-in code is ' + code + '.\nIt works for ' + CODE_MINUTES + ' minutes. If you did not ask for it, ignore this email.';
   if (env.EMAIL && from) { await env.EMAIL.send({ to, from, subject, text }); return true; }
   if (env.RESEND_API_KEY && from) {
     const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text }) });
@@ -76,10 +83,13 @@ async function auth(request, env, op) {
     const email = String(b.email || '').trim().toLowerCase();
     if (!EMAIL_RE.test(email)) return json({ error: 'bad_email' }, 400);
     if (!(await allow(env, 'a:ip:' + ip, 20, 3600000)) || !(await allow(env, 'a:em:' + email, 5, 3600000))) return json({ error: 'slow_down' }, 429);
+    /* link mode: a signed-in rider adds someone else's account to their phone; the email says who is asking */
+    let by = null, byShort = null;
+    if (b.link) { const owner = await who(request, env); if (!owner) return json({ error: 'signed_out' }, 401); if (owner.email === email) return json({ error: 'same_account' }, 400); by = (owner.name ? owner.name + ' (' + owner.email + ')' : owner.email); byShort = owner.name || owner.email; }
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
     await env.DB.prepare('INSERT OR REPLACE INTO logins (email, code, exp, tries) VALUES (?1, ?2, ?3, 0)').bind(email, await sha('code:' + email + ':' + code), Date.now() + CODE_MINUTES * 60000).run();
     let sent = false;
-    try { sent = await sendMail(env, email, code); } catch (e) { return json({ error: 'mail_failed' }, 502); }
+    try { sent = await sendMail(env, email, code, by, byShort); } catch (e) { return json({ error: 'mail_failed' }, 502); }
     if (sent) return json({ ok: true });
     if (env.DEV_CODES === '1') return json({ ok: true, devCode: code });   // test site only
     return json({ error: 'email_not_set_up' }, 503);
@@ -133,6 +143,52 @@ async function me(request, env, op) {
       const r = await env.DB.prepare('SELECT d, at FROM backups WHERE uid = ?1').bind(u.id).first();
       if (!r) return json({ empty: true });
       return json({ at: r.at, data: JSON.parse(r.d) });
+    }
+  }
+  /* rides: each ride is stored once per account, so it follows the rider to any phone */
+  if (op === 'rides' && request.method === 'GET') {
+    const rows = (await env.DB.prepare('SELECT id, at, m FROM rides WHERE uid = ?1 ORDER BY at DESC LIMIT ?2').bind(u.id, MAX_RIDES).all()).results || [];
+    return json({ rides: rows.map(r => ({ id: r.id, at: r.at, m: JSON.parse(r.m) })) });
+  }
+  const rm = /^rides\/([A-Za-z0-9_-]{1,40})$/.exec(op);
+  if (rm) {
+    const id = rm[1];
+    if (request.method === 'GET') {
+      const r = await env.DB.prepare('SELECT at, m, d FROM rides WHERE uid = ?1 AND id = ?2').bind(u.id, id).first();
+      return r ? json({ id, at: r.at, m: JSON.parse(r.m), d: r.d }) : json({ error: 'not_found' }, 404);
+    }
+    if (request.method === 'PUT') {
+      const t = await request.text();
+      if (t.length > MAX_RIDE + 20000) return json({ error: 'too_big' }, 413);
+      let b; try { b = JSON.parse(t); } catch (e) { return json({ error: 'not_json' }, 400); }
+      if (!b || typeof b.d !== 'string' || !b.m || typeof b.m !== 'object') return json({ error: 'bad_request' }, 400);
+      const m = JSON.stringify(b.m); if (m.length > 20000 || b.d.length > MAX_RIDE) return json({ error: 'too_big' }, 413);
+      if (!(await allow(env, 'rd:' + u.id, 600, 3600000))) return json({ error: 'slow_down' }, 429);
+      const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM rides WHERE uid = ?1').bind(u.id).first();
+      if (n && n.n >= MAX_RIDES) { const have = await env.DB.prepare('SELECT 1 FROM rides WHERE uid = ?1 AND id = ?2').bind(u.id, id).first(); if (!have) return json({ error: 'full' }, 507); }
+      const at = Number(b.m.startT) || Date.now();
+      await env.DB.prepare('INSERT OR REPLACE INTO rides (uid, id, at, m, d) VALUES (?1, ?2, ?3, ?4, ?5)').bind(u.id, id, at, m, b.d).run();
+      return json({ ok: true });
+    }
+    if (request.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM rides WHERE uid = ?1 AND id = ?2').bind(u.id, id).run();
+      return json({ ok: true });
+    }
+  }
+  /* the rider's own settings (FTP, weight, goals, trophies seen), newest copy wins */
+  if (op === 'settings') {
+    if (request.method === 'GET') {
+      const r = await env.DB.prepare('SELECT d, at FROM usettings WHERE uid = ?1').bind(u.id).first();
+      return json(r ? { at: r.at, data: JSON.parse(r.d) } : { empty: true });
+    }
+    if (request.method === 'PUT') {
+      const t = await request.text();
+      if (t.length > MAX_SETTINGS) return json({ error: 'too_big' }, 413);
+      let b; try { b = JSON.parse(t); } catch (e) { return json({ error: 'not_json' }, 400); }
+      const at = Number(b && b.at) || Date.now();
+      if (!(await allow(env, 'us:' + u.id, 300, 3600000))) return json({ error: 'slow_down' }, 429);
+      await env.DB.prepare('INSERT OR REPLACE INTO usettings (uid, d, at) VALUES (?1, ?2, ?3)').bind(u.id, t, at).run();
+      return json({ ok: true, at });
     }
   }
   return json({ error: 'not_found' }, 404);

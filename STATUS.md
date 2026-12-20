@@ -1,23 +1,23 @@
 # CrankPulse: status
 
-Last updated: Dec 20 2026 (step 4 built: Bluetooth sensors, FTMS smart trainer, workouts, FTP tests). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
+Last updated: Dec 20 2026 (step 5 built: riders on one phone, linked accounts, rides in the cloud, goals, fitness, trophies). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
 
 ## Installed right now
-(Dec 20 2026: v0.3 = step 4, see below. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
+(Dec 20 2026: v0.4 = step 5, see below. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220e (v0.3)** installed Dec 20 | **c1** (SHA-256 46403a16…) | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220f (v0.4)** pushed Dec 20 | **c2** (SHA-256 93057524…) uploaded Dec 20, bindings kept | `/api/health` |
 | Live | not set up | n/a | n/a | n/a |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d591…, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
-- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c1), `workers/updater.js` (u1), `tests/`.
-- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220e, v0.3).
+- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c2), `workers/updater.js` (u1), `tests/`.
+- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220f, v0.4).
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`.
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.4 next (step 5). Loader: c2 (only needed for the Google map key).
+App: cp-<date><letter>, label 0.5 next (step 6). Loader: c3 next.
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -41,6 +41,15 @@ Saved rides and FIT files now carry normalized power, TSS, IF, FTP, work, lap no
 Code for the App Store version: all radio access is in one small transport in `js/ble.js` (pick, connect, listen, read, write). The App Store app swaps in a native Bluetooth plugin with the same calls; message parsing (`js/gatt.js`) and everything else stay the same.
 Tests (all on this machine, nothing on a real phone or real sensor): sensors node test 20 (Bluetooth messages built from the specs, trainer command bytes, NP against the textbook formula, TSS 100 for an hour at FTP, indoor distance and auto-pause, stamina, laps, zones, workout player, FTP maths, training load, FIT read back by Garmin's reader); sensors browser test 216 (real app with a fake Bluetooth radio: pairing, reconnect on reload, tap to connect, a sweet spot workout driving the trainer in ERG second by second, resistance and slope modes, the trainer dropping out and coming back, a quiet strap blanking, heart-rate alert, ramp test to a new FTP offer, outdoor ride with sensors, workout/trainer/power screens at 375, 393, 430 px portrait and landscape in light, dark and night with huge numbers, 69 different buttons tapped, FIT opened by Garmin's reader). The earlier tests still pass: recorder 15, export 12, server 20, app 251, ride 378 (the indoor check now ticks every second, because time while the app is asleep is not counted indoors either).
 Limits: Bluetooth needs the Bluefy browser on iPhone (Safari has no Bluetooth); Bluefy may forget sensors between visits, so a tap per sensor may be needed at the start; Bluetooth stops when the screen locks (the screen is kept awake); Slope mode uses the grade you set until routes arrive in step 7, then it follows the route; TrainingPeaks planned workouts wait for the API approval (step 8); never tried with a real sensor or trainer.
+
+## Step 5 (v0.4, Dec 20 2026): riders, cloud rides, goals, fitness, trophies
+Riders (like StrokePulse's rowers): a name chip at the top opens "Who is riding?". Add a rider, switch, rename, remove from this phone. Each rider has their own rides, FTP, max heart rate, weight, range alerts, chosen workout, goals and trophies. No switching during a ride. A rider can stay on this phone only, or be linked to their own CrankPulse account (we email them a code that names who is asking; they say the code). Linked riders' rides go to their own account, so they see them on their own phone; their FTP and goals follow too (newest copy wins). Unlink or remove any time; a removed linked rider keeps their rides in their account.
+Rides in the cloud: every ride now saves itself to its rider's account (riders on this phone only use the signed-in account), packed small. A new phone gets the rides and riders back after sign-in. A ride deleted on one phone goes from the others. Offline rides wait and go later. Settings, Your data shows "Ride sync". Signing in with a different account on a phone clears the last account's rides from that phone (they stay in its cloud). Sign out saves rides first.
+Progress tab: Goals (weekly distance/time/rides goals; a big goal: an event distance, an FTP or a W/kg by a date, with a week-by-week plan where every 4th week is easier and the last weeks are lighter, fitness needed vs now, a time guess for events or likely FTP, "how to get there" tips, three weekly challenges set a step above the last 4 weeks). Fitness (fitness, fatigue, form with a word, 30/90/365-day chart you can touch to read a day, best power 5 s/1/5/20 min for 90 days and all time with W/kg, time in power and heart-rate zones for 4 weeks, distance per week). Trophies (12, each Bronze to Legend: distance, long ride, rides, climbing, day streak, steady weeks, big week, power W/kg, workouts, FTP tests, trainer hours, early bird; a "New trophy!" cheer after a ride).
+Server (loader c2): `/api/me/rides` (list, get, put, delete; 1.9 MB a ride, 5000 per account), `/api/me/settings`, and link mode on `/api/auth/start` (needs sign-in, refuses your own email). New D1 tables `rides` and `usettings` (made by the Worker itself on first use).
+Tests (this machine only): server 23, goals logic 17, riders browser 192 (two and three phones at once: add, switch, per-rider FTP and weight, ride ownership, link with code, rides moving to the linked account, rides and FTP crossing phones both ways, delete crossing phones, a new phone getting riders back, unlink, remove, another account starting clean; all Progress screens at 375/393/430 px portrait and landscape, light and night; 77 different buttons tapped). Earlier suites still pass: recorder 15, export 12, sensors 20, app 251, ride 378, sensors browser 217.
+Not tested: a real phone, real email for the link code (the test site sends it by Resend like sign-in codes; the server test checks the email text).
+Limits: friends, teams, leaderboards are step 6. Trophies count rides on this phone for that rider (all of them after sync).
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.

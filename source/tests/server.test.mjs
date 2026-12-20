@@ -10,7 +10,7 @@ const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { me
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
 await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c1'); assert.match(h.j.updater.r, /installed/); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c2'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
   const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
@@ -62,6 +62,46 @@ await t('devices: a 6th phone signs in and the oldest of the 5 is signed out', a
   const s5 = await call('/api/auth/start', { method: 'POST', body: JSON.stringify({ email: 'multi@example.com' }) }, '8.8.8.5'); const v5 = await call('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: 'multi@example.com', code: s5.j.devCode }) }, '8.8.8.5');
   assert.equal(v5.j.ok, true); const st = await Promise.all(toks.concat(v5.j.token).map(k => call('/api/me', { headers: { Authorization: 'Bearer ' + k } })));
   assert.equal(st.filter(x => x.s === 200).length, 5); assert.equal(st[0].s, 401, 'oldest signed out'); assert.equal(st[5].s, 200); });
+/* ---- rides and settings follow the account; linking another rider ---- */
+const signIn = async (email, ip) => { const s = await call('/api/auth/start', { method: 'POST', body: JSON.stringify({ email }) }, ip); const v = await call('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code: s.j.devCode }) }, ip); return v.j.token; };
+await t('rides: put, list, get, replace, delete; other accounts cannot see them', async () => {
+  const a = { Authorization: 'Bearer ' + await signIn('ra@example.com', '6.6.6.1') }, b = { Authorization: 'Bearer ' + await signIn('rb@example.com', '6.6.6.2') };
+  assert.equal((await call('/api/me/rides')).s, 401);
+  assert.deepEqual((await call('/api/me/rides', { headers: a })).j.rides, []);
+  assert.equal((await call('/api/me/rides/r1', { method: 'PUT', headers: a, body: JSON.stringify({ m: { id: 'r1', startT: 1000, dist: 5 }, d: 'xyz' }) })).j.ok, true);
+  assert.equal((await call('/api/me/rides/r2', { method: 'PUT', headers: a, body: JSON.stringify({ m: { id: 'r2', startT: 2000 }, d: 'abc' }) })).j.ok, true);
+  const l = (await call('/api/me/rides', { headers: a })).j.rides; assert.deepEqual(l.map(x => x.id), ['r2', 'r1']); assert.equal(l[1].m.dist, 5);
+  assert.equal((await call('/api/me/rides/r1', { headers: a })).j.d, 'xyz');
+  await call('/api/me/rides/r1', { method: 'PUT', headers: a, body: JSON.stringify({ m: { id: 'r1', startT: 1000, dist: 6 }, d: 'new' }) });
+  assert.equal((await call('/api/me/rides/r1', { headers: a })).j.d, 'new');
+  assert.equal((await call('/api/me/rides/r1', { headers: b })).s, 404); assert.deepEqual((await call('/api/me/rides', { headers: b })).j.rides, []);
+  assert.equal((await call('/api/me/rides/r1', { method: 'DELETE', headers: b })).j.ok, true); assert.equal((await call('/api/me/rides/r1', { headers: a })).j.d, 'new', 'b cannot delete a ride of a');
+  await call('/api/me/rides/r1', { method: 'DELETE', headers: a }); assert.equal((await call('/api/me/rides', { headers: a })).j.rides.length, 1);
+  assert.equal((await call('/api/me/rides/bad.id', { method: 'PUT', headers: a, body: '{}' })).s, 404);
+  assert.equal((await call('/api/me/rides/r3', { method: 'PUT', headers: a, body: JSON.stringify({ m: { id: 'r3' } }) })).s, 400);
+  assert.equal((await call('/api/me/rides/r3', { method: 'PUT', headers: a, body: JSON.stringify({ m: { id: 'r3' }, d: 'x'.repeat(1900500) }) })).s, 413); });
+await t('settings: empty, round trip, per account', async () => {
+  const a = { Authorization: 'Bearer ' + await signIn('sa@example.com', '6.6.7.1') };
+  assert.equal((await call('/api/me/settings', { headers: a })).j.empty, true);
+  assert.equal((await call('/api/me/settings', { method: 'PUT', headers: a, body: JSON.stringify({ at: 1234, me: { ftp: 250 } }) })).j.at, 1234);
+  const g = (await call('/api/me/settings', { headers: a })).j; assert.equal(g.at, 1234); assert.equal(g.data.me.ftp, 250);
+  assert.equal((await call('/api/me/settings', { method: 'PUT', headers: a, body: 'nope' })).s, 400); });
+await t('link: needs sign-in, refuses your own email, email says who is asking, code gives the other rider a token', async () => {
+  const ta = await signIn('parent@example.com', '6.6.8.1'), a = { Authorization: 'Bearer ' + ta };
+  await call('/api/me/profile', { method: 'POST', headers: a, body: JSON.stringify({ name: 'Jeff' }) });
+  assert.equal((await call('/api/auth/start', { method: 'POST', body: JSON.stringify({ email: 'kid@example.com', link: 1 }) }, '6.6.8.2')).s, 401);
+  assert.equal((await call('/api/auth/start', { method: 'POST', headers: a, body: JSON.stringify({ email: 'parent@example.com', link: 1 }) }, '6.6.8.2')).j.error, 'same_account');
+  let sent; const real = globalThis.fetch; const s3 = await startSite({ env: { RESEND_API_KEY: 'k', MAIL_FROM: 'CrankPulse <x@y.app>' } });
+  const tp = await (async () => { globalThis.fetch = async (u, o) => { if (String(u).startsWith('https://api.resend.com')) { sent = JSON.parse(o.body); return new Response('{}', { status: 200 }); } return real(u, o); };
+    try { const st = await (await fetch(s3.url + '/api/auth/start', { method: 'POST', body: JSON.stringify({ email: 'p2@example.com' }) })).json(); assert.equal(st.ok, true);
+      const code = sent.text.match(/\d{6}/)[0]; const v = await (await fetch(s3.url + '/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: 'p2@example.com', code }) })).json();
+      await fetch(s3.url + '/api/me/profile', { method: 'POST', headers: { Authorization: 'Bearer ' + v.token }, body: JSON.stringify({ name: 'Jeff' }) });
+      const l = await (await fetch(s3.url + '/api/auth/start', { method: 'POST', headers: { Authorization: 'Bearer ' + v.token }, body: JSON.stringify({ email: 'kid2@example.com', link: 1 }) })).json(); assert.equal(l.ok, true);
+      assert.match(sent.subject, /Jeff wants to add you as a rider/); assert.match(sent.text, /Jeff \(p2@example\.com\) wants to add you/); assert.deepEqual(sent.to, ['kid2@example.com']);
+      const code2 = sent.text.match(/code: (\d{6})/)[1]; const k = await (await fetch(s3.url + '/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: 'kid2@example.com', code: code2, device: 'Linked on Jeff\'s phone' }) })).json();
+      assert.equal(k.ok, true); assert.equal(k.user.email, 'kid2@example.com'); return k.token; } finally { globalThis.fetch = real; await s3.close(); } })();
+  assert.match(tp, /^[a-f0-9]{48}$/);
+  const dev = await call('/api/auth/start', { method: 'POST', headers: a, body: JSON.stringify({ email: 'kid@example.com', link: 1 }) }, '6.6.8.3'); assert.match(dev.j.devCode, /^\d{6}$/); });
 await t('logout ends the session', async () => { const h = { Authorization: 'Bearer ' + token }; await call('/api/auth/logout', { method: 'POST', headers: h }); assert.equal((await call('/api/me', { headers: h })).s, 401); });
 await t('admin page: wrong password refused; right password with a good file installs; other app refused', async () => {
   const page = await fetch(site.url + '/admin'); assert.equal(page.status, 200); assert.equal(page.headers.get('x-frame-options'), 'DENY');

@@ -79,7 +79,7 @@
   const byId = id => allWorkouts().find(w => w.id === id) || null;
   const wkLine = w => U.time(T().total(w) * 1000) + ' · TSS ' + T().plannedTss(w);
   function pickWorkout(cb, manage) {
-    CP.store.listMeta().catch(() => []).then(rides => {
+    CP.riders.rides().catch(() => []).then(rides => {
       const sg = T().suggest(rides, now(), S().ftpAt), cur = S().wkId;
       const it = w => '<div class="item"><button class="l wkl" data-w="' + U.esc(w.id) + '"><b>' + U.esc(w.name) + (cur === w.id && !manage ? ' ✓' : '') + '</b><small>' + U.esc(wkLine(w)) + '</small></button>' + (w.mine ? '<button class="mini" data-we="' + U.esc(w.id) + '" aria-label="Edit ' + U.esc(w.name) + '">✎</button>' : '') + '</div>';
       A().sheet('<h3>' + (manage ? 'Workouts' : 'Choose a workout') + '</h3>' +

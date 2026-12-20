@@ -12,7 +12,7 @@
 
   function list(el) {
     el.innerHTML = '<div class="card"><h2>Your rides</h2><p class="dim" id="hLoad">Loading…</p></div>';
-    CP.store.listMeta().then(rows => {
+    CP.riders.rides().then(rows => {
       if (!rows.length) { el.innerHTML = '<div class="card"><h2>Your rides</h2><p>No rides yet. Your finished rides show up here.</p></div>'; return; }
       let tot = 0, tt = 0; rows.forEach(r => { tot += r.dist || 0; tt += r.timer || 0; });
       el.innerHTML = '<div class="card"><h2>All rides</h2><div class="stats2"><div class="st"><span class="lb">Rides</span><b class="big">' + rows.length + '</b></div><div class="st"><span class="lb">Distance</span><b class="big">' + U.dist(tot) + ' km</b></div><div class="st"><span class="lb">Time</span><b class="big">' + U.time(tt) + '</b></div></div></div>' +
@@ -41,7 +41,7 @@
       $('#hBack').onclick = () => { H.id = null; A().render(); };
       $('#hName').onclick = () => { A().sheet('<h3>Rename ride</h3><input class="field" id="rnIn" maxlength="60" value="' + U.esc(r.name || '') + '"><div class="row"><button class="btn" id="rnNo">Cancel</button><button class="btn pri" id="rnOk">Save</button></div>'); $('#rnNo').onclick = A().closeSheet; $('#rnOk').onclick = () => { const n = $('#rnIn').value.trim(); if (!n) return; CP.store.renameRide(r.id, n).then(() => { A().closeSheet(); A().render(); }); }; };
       [].forEach.call(el.querySelectorAll('button[data-x]'), b => { b.onclick = () => exportRide(r, b.dataset.x); });
-      $('#hDel').onclick = () => { A().sheet('<h3>Delete this ride?</h3><p class="dim">It is removed from this phone. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn bad" id="dYes">Delete</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { CP.store.deleteRide(r.id).then(() => { A().closeSheet(); H.id = null; A().toast('Ride deleted'); A().render(); }); }; };
+      $('#hDel').onclick = () => { A().sheet('<h3>Delete this ride?</h3><p class="dim">It is removed from this phone and from the cloud. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn bad" id="dYes">Delete</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { CP.sync.deleteRide(r).then(() => { A().closeSheet(); H.id = null; A().toast('Ride deleted'); A().render(); }); }; };
       [].forEach.call(el.querySelectorAll('.big'), e => A().fit(e, 12));
       if (gps) {
         CP.elevChart($('#hEl'), r.points, null);
