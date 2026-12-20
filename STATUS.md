@@ -1,23 +1,23 @@
 # CrankPulse: status
 
-Last updated: Dec 20 2026 (step 5 built: riders on one phone, linked accounts, rides in the cloud, goals, fitness, trophies). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
+Last updated: Dec 20 2026 (step 6 built: teams by invite code, feed with kudos and comments, leaderboards, challenges, segments with crowns, XP and levels). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
 
 ## Installed right now
-(Dec 20 2026: v0.4 = step 5, see below. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
+(Dec 20 2026: v0.5 = step 6, see below. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220f (v0.4)** pushed Dec 20 | **c2** (SHA-256 93057524…) uploaded Dec 20, bindings kept | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220g (v0.5)** pushed Dec 20 | **c3** (SHA-256 ace466e9…) uploaded Dec 20, bindings kept, no cron | `/api/health` |
 | Live | not set up | n/a | n/a | n/a |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d591…, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
-- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c2), `workers/updater.js` (u1), `tests/`.
-- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220f, v0.4).
+- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c3), `workers/updater.js` (u1), `tests/`.
+- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220g, v0.5).
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`.
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.5 next (step 6). Loader: c3 next.
+App: cp-<date><letter>, label 0.6 next (step 7). Loader: c4 next.
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -50,7 +50,15 @@ Server (loader c2): `/api/me/rides` (list, get, put, delete; 1.9 MB a ride, 5000
 Tests (this machine only): server 23, goals logic 17, riders browser 192 (two and three phones at once: add, switch, per-rider FTP and weight, ride ownership, link with code, rides moving to the linked account, rides and FTP crossing phones both ways, delete crossing phones, a new phone getting riders back, unlink, remove, another account starting clean; all Progress screens at 375/393/430 px portrait and landscape, light and night; 77 different buttons tapped). Earlier suites still pass: recorder 15, export 12, sensors 20, app 251, ride 378, sensors browser 217.
 Real test site (Dec 20, after install): health shows cp-20261220f and loader c2; signed in with a code emailed to Jeff; added a rider, a test ride synced to the cloud (packed with gzip, 304 bytes) under that rider; Goals, Fitness, Trophies opened; Settings said "Rides saved to the cloud"; removing the rider deleted the ride in the cloud too; signed out; no page errors or failed requests. Jeff's account keeps a small settings record (his FTP and so on) from the sync.
 Not tested: a real phone, real email for the link code (the test site sends it by Resend like sign-in codes; the server test checks the email text).
-Limits: friends, teams, leaderboards are step 6. Trophies count rides on this phone for that rider (all of them after sync).
+Trophies count rides on this phone for that rider (all of them after sync).
+
+## Step 6 (v0.5, Dec 20 2026): teams, feed, leaderboards, challenges, segments, XP
+New Teams tab (5 tabs now). Create a team (you get a 6-letter code) or join with a code or an invite link (`/?join=CODE` opens Join with the code filled in). Share uses the phone's share sheet, or copies the invite. A team belongs to the rider riding now: "me" uses the signed-in account, a linked rider uses their own; a rider on this phone only is asked to link their account first.
+Team page: Members (level and XP; the owner can rename, make a new code, remove a rider; anyone can leave; when the owner leaves the longest member takes over; the last one out deletes the team), Invite, and four parts: Feed (teammates' rides newest first, summary only, never the GPS track; kudos 👏 on/off; comments up to 280 characters, delete your own or any on your ride), Board (this week or this month, by distance, climbing, time, longest ride or day streak, medals for the top 3), Challenges (presets Family Everest 8,848 m together, Most km this month, Head to head for a week, Ride to Paris 1,000 km together, or your own: together/race/1 v 1, km/climb/hours/rides, 1 to 365 days; progress bar or standings; delete by its maker or the owner), Segments (make one from part of a ride in History with start and end sliders, 100 m to 100 km; the phone finds every time you rode it, start to end through the middle in the right direction; crown 👑 for the fastest, your best, the board; "Check my rides now").
+XP and level on the Trophies tab, worked out by the server from the rider's own rides (10 a ride, 1 a km, 1 per 10 m up, 20 a workout, 50 an FTP test; level 2 at 100, 3 at 300, 4 at 600 ...). Locked trophies show how to earn them on the tile.
+Server (loader c3): `/api/teams/...` and `/api/me/xp`; new D1 tables teams, members, challenges, segments, efforts, kudos, comments (made by the Worker on first use). Names and comments have tags and control characters taken out. Profiles never show an email.
+Tests (this machine): server 30, segments logic 12, teams browser 333 (three phones: create, join by code and link, wrong codes, feed, kudos, comments, board, every challenge kind, make a segment, crown moving to the faster rider, members, rename, new code (old one stops working), remove, leave, team deleted by the last rider, rider without account, XP same as the server, offline message; all 6 phone views and light/dark/night; 98 different buttons tapped). Earlier suites all pass again: recorder 15, export 12, sensors 20, goals 17, app 251, ride 378, sensors browser 217, riders 192.
+Not tested: a real phone; the real share sheet (headless browser has none, the copy fallback was tested).
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.
