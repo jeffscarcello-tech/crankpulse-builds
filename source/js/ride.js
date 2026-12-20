@@ -5,14 +5,23 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
-  const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {} };
-  function S() { const st = A().st(); const r = Object.assign({}, DEFAULTS, st.ride || {}); r.remind = Object.assign({}, DEFAULTS.remind, r.remind); r.pages = r.pages || {}; st.ride = r; return r; }
-  const pagesFor = p => (S().pages[p] && S().pages[p].length ? S().pages[p] : CP.defaultPages(p));
-  const R = { rec: null, watch: null, gps: { state: 'idle', acc: null }, ticker: null, wake: null, pg: 0, map: null, cells: [], al: {}, lastSave: 0, lastElev: 0, scrollT: null, mounted: false, recover: null, ctlKey: '', sunAt: 0, sun: null, battery: null, touchT: 0, hiddenAt: 0, profile: null, mapN: 0 };
+  const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
+    ftp: 200, maxHr: 190, ftpAt: 0, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
+  /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
+  function S() {
+    const st = A().st(), r = st.ride && typeof st.ride === 'object' ? st.ride : (st.ride = {});
+    for (const k of Object.keys(DEFAULTS)) if (r[k] === undefined || r[k] === null) r[k] = JSON.parse(JSON.stringify(DEFAULTS[k]));
+    ['remind', 'alerts', 'trainer'].forEach(k => { for (const j of Object.keys(DEFAULTS[k])) if (r[k][j] === undefined) r[k][j] = DEFAULTS[k][j]; });
+    return r;
+  }
+  const pagesFor = p => (S().pages[p] && S().pages[p].length ? S().pages[p] : CP.defaultPages(p, S().sensors.length > 0));
+  /* the pages of the ride in progress: the workout and trainer pages come first when they apply */
+  const ridePages = () => (R.wk ? [{ t: 'workout' }] : []).concat(S().sensors.some(x => x.kind === 'trainer') ? [{ t: 'trainer' }] : []).concat(pagesFor(profile()));
+  const R = { wk: null, rng: {}, rec: null, watch: null, gps: { state: 'idle', acc: null }, ticker: null, wake: null, pg: 0, map: null, cells: [], al: {}, lastSave: 0, lastElev: 0, scrollT: null, mounted: false, recover: null, ctlKey: '', sunAt: 0, sun: null, battery: null, touchT: 0, hiddenAt: 0, profile: null, mapN: 0 };
   const GPS_PROFILE = p => CP.profiles[p].gps !== false;
 
-  function opts() { const s = S(); return { weightKg: s.weight, autoPause: s.autoPause, autoLapM: s.autoLapKm * 1000, autoLapPos: !!s.autoLapStart }; }
-  function newRec(pre) { const r = new CP.Recorder(opts()); if (pre) r.pre = pre; return r; }
+  function opts(p) { const s = S(); p = p || profile(); return { weightKg: s.weight, autoPause: s.autoPause, autoLapM: s.autoLapKm * 1000, autoLapPos: !!s.autoLapStart, indoor: !GPS_PROFILE(p), ftp: s.ftp, maxHr: s.maxHr }; }
+  function newRec(pre, p) { const r = new CP.Recorder(opts(p)); if (pre) r.pre = pre; return r; }
   function active() { return !!R.rec && R.rec.status !== 'idle' && R.rec.status !== 'stopped'; }
   function profile() { return R.profile || S().profile; }
 
@@ -64,6 +73,8 @@
   const cellHtml = id => { const f = CP.fields.by(id); return '<div class="cell" data-f="' + id + '"><div class="lb">' + U.esc(f.name) + '</div><div class="vl"><span>' + U.NA + '</span></div><div class="un">' + U.esc(f.unit) + '</div></div>'; };
   function pageHtml(p) {
     if (p.t === 'map') return '<div class="mapw"><div class="mapc" id="rMap"></div><div class="mapb"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button id="mRe" aria-label="Centre on me" hidden>◎</button></div></div>';
+    if (p.t === 'workout') return CP.coach.workoutPage();
+    if (p.t === 'trainer') return CP.coach.trainerPage();
     if (p.t === 'elev') return '<div class="elw"><canvas class="elc"></canvas><div class="elt" id="rElT"></div></div>';
     return '<div class="grid g' + p.n + '">' + CP.cells(p).map(cellHtml).join('') + '</div>';
   }
@@ -73,10 +84,10 @@
     let fs = Math.max(14, Math.min(h * 0.86, w * 0.9, 150)); vl.style.fontSize = fs + 'px';
     const sw = c.vs.getBoundingClientRect().width; if (sw > w) { fs = Math.max(10, Math.floor(fs * w / sw)); vl.style.fontSize = fs + 'px'; }
   }
-  function fitAll() { R.cells.forEach(c => { c.len = c.txt ? c.txt.length : -1; fitCell(c); }); }
+  function fitAll() { R.cells.forEach(c => { c.len = c.txt ? c.txt.length : -1; fitCell(c); }); CP.coach.refit(); }
 
   function mount(app) {
-    const pages = pagesFor(profile());
+    const pages = ridePages();
     R.mapN = 0;
     app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rClk" class="rclk"></span></div>' +
       '<div class="pages" id="rPages">' + pages.map((p, i) => '<section class="pg" data-i="' + i + '">' + pageHtml(p) + '</section>').join('') + '</div>' +
@@ -84,7 +95,7 @@
       '<div class="ralert" id="rAlert" hidden></div><div class="row ctl" id="rCtl"></div></div>';
     R.mounted = true; R.ctlKey = '';
     if (R.pg >= pages.length) R.pg = 0;
-    R.cells = $$('.cell', app).map(el => ({ el, def: CP.fields.by(el.dataset.f), vs: $('.vl span', el), txt: '', len: -1 }));
+    R.cells = $$('.cell[data-f]', app).map(el => ({ el, def: CP.fields.by(el.dataset.f), vs: $('.vl span', el), txt: '', len: -1 }));
     const pgs = $('#rPages'); pgs.scrollLeft = R.pg * pgs.clientWidth;
     pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
     pgs.addEventListener('pointerdown', () => { R.touchT = now(); });
@@ -96,6 +107,9 @@
         m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; };
         $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
     }
+    const wkS = $('#wkSkip'); if (wkS) wkS.onclick = () => { if (!R.wk) return; R.wk.player.next(R.rec.get(now()).timer / 1000); tick(); };
+    const wkE = $('#wkEnd'); if (wkE) wkE.onclick = () => { if (!R.wk) return; R.wk.player.endTest(R.rec.get(now()).timer / 1000); R.wk.ended = true; A().toast('Test over. Cool down now.'); tick(); };
+    CP.coach.bindTrainer();
     const v0 = R.rec.get(now()), r = S().remind; R.al = { time: r.time ? Math.floor(v0.timer / 60000 / r.time) : 0, dist: r.dist ? Math.floor(v0.distance / 1000 / r.dist) : 0, eat: r.eat ? Math.floor(v0.timer / 60000 / r.eat) : 0, drink: r.drink ? Math.floor(v0.timer / 60000 / r.drink) : 0, kcal: r.kcal ? Math.floor(v0.calories / r.kcal) : 0 };
     clearInterval(R.ticker); R.ticker = setInterval(tick, 500);
     clearInterval(R.scrollT); const as = S().autoScroll;
@@ -109,19 +123,23 @@
   function ctx(t) {
     const f = R.rec.lastFix;
     if (f && t - R.sunAt > 60000) { R.sunAt = t; try { R.sun = CP.geo.sun(new Date(t), f.lat, f.lon); } catch (e) { R.sun = null; } }
-    return { now: t, sun: f ? R.sun : null, battery: R.battery };
+    return { now: t, sun: f ? R.sun : null, battery: R.battery, wk: R.wkAt || null };
   }
   const STAT = { recording: 'RECORDING', paused: 'PAUSED', autopaused: 'AUTO-PAUSED' };
   function tick(force) {
     if (!R.mounted || !R.rec) return;
-    const t = now(), v = R.rec.get(t), c = ctx(t);
+    const t0 = now(); if (active()) { R.rec.sensor(CP.ble.values(t0)); R.rec.tick(t0); }
+    const t = t0, v = R.rec.get(t);
+    workoutTick(v, t); driveTrainer();
+    const c = ctx(t);
+    CP.coach.paintWorkout(v, R.wkAt); CP.coach.paintTrainer(v);
     R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
     const st = $('#rSt'); if (st) { st.textContent = STAT[v.status] || ''; st.className = 'rstat ' + v.status; }
     const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
     paintCtl();
     const el = $('#rElT'); if (el) el.textContent = v.alt == null ? 'No elevation yet' : 'Grade ' + v.grade.toFixed(1) + '%   Ascent ' + U.int(v.ascent) + ' m   Now ' + U.int(v.alt) + ' m';
     if (force || t - R.lastElev > 5000) { R.lastElev = t; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, v.distance); }
-    if (v.status === 'recording') alerts(v);
+    if (v.status === 'recording') { alerts(v); ranges(v, t); }
     if (t - R.lastSave > 15000) persist();
   }
   function alerts(v) {
@@ -129,6 +147,36 @@
     const chk = (k, val, every, msg) => { if (!(every > 0)) return; const n = Math.floor(val / every); if (n > (a[k] || 0)) { a[k] = n; fire(msg); } };
     chk('time', v.timer / 60000, r.time, 'Ride time ' + U.time(v.timer)); chk('dist', v.distance / 1000, r.dist, U.dist(v.distance) + ' km done');
     chk('eat', v.timer / 60000, r.eat, 'Time to eat'); chk('drink', v.timer / 60000, r.drink, 'Time to drink'); chk('kcal', v.calories, r.kcal, U.int(v.calories) + ' kcal burned');
+  }
+  /* heart rate, power or cadence outside the set range (or the workout's power target) for 10 s: one alert, then quiet for a minute */
+  function ranges(v, t) {
+    const a = S().alerts, out = [], wk = R.wkAt, tr = CP.ble.trainer(), erg = tr && tr.mode === 'erg';
+    if (a.hrHi && v.hr > a.hrHi) out.push(['hrHi', 'Heart rate high: ' + Math.round(v.hr)]); if (a.hrLo && v.hr != null && v.hr < a.hrLo) out.push(['hrLo', 'Heart rate low: ' + Math.round(v.hr)]);
+    if (a.pwrHi && v.p3 > a.pwrHi) out.push(['pwrHi', 'Power high: ' + Math.round(v.p3) + ' W']); if (a.pwrLo && v.p3 != null && v.p3 < a.pwrLo) out.push(['pwrLo', 'Power low: ' + Math.round(v.p3) + ' W']);
+    if (a.cadHi && v.cad > a.cadHi) out.push(['cadHi', 'Cadence high: ' + Math.round(v.cad)]); if (a.cadLo && v.cad != null && v.cad < a.cadLo) out.push(['cadLo', 'Cadence low: ' + Math.round(v.cad)]);
+    if (wk && !wk.done && wk.watts != null && !erg && v.p10 != null && wk.into > 15) { if (v.p10 < wk.lo) out.push(['wkLo', 'Push harder: target ' + wk.watts + ' W']); else if (v.p10 > wk.hi) out.push(['wkHi', 'Ease off: target ' + wk.watts + ' W']); }
+    const on = {}; out.forEach(o => { on[o[0]] = 1; const r = R.rng[o[0]] || (R.rng[o[0]] = { since: t, fired: 0 }); if (t - r.since >= 10000 && t - r.fired >= 60000) { r.fired = t; fire(o[1]); } });
+    Object.keys(R.rng).forEach(k => { if (!on[k]) R.rng[k].since = Infinity; });
+    Object.keys(on).forEach(k => { if (R.rng[k].since === Infinity) R.rng[k].since = t; });
+  }
+  /* the workout: where you are by ride time, a lap and beeps at each new step, a countdown at the end of a step */
+  function workoutTick(v, t) {
+    if (!R.wk) { R.wkAt = null; return; }
+    const a = R.wk.player.at(v.timer / 1000); R.wkAt = a;
+    if (a.done) { if (!R.wk.fin) { R.wk.fin = true; fire('Workout complete. Well done!'); } return; }
+    if (a.i !== R.wk.lastI) {
+      if (R.wk.lastI >= 0 && R.rec.status !== 'stopped') { R.rec.lap(t, 'workout'); if (S().sound) beep(3); buzz(); A().toast(a.step.name + (a.watts != null ? ' · ' + a.watts + ' W' : ''), 2500); }
+      R.wk.lastI = a.i; R.wk.cd = null;
+    } else if (a.left <= 3 && a.left > 0 && v.status === 'recording') { const k = Math.ceil(a.left); if (R.wk.cd !== k) { R.wk.cd = k; if (S().sound) beep(1); } }
+  }
+  /* what the trainer should do now: the workout's power in ERG, else the mode and target on the trainer page */
+  function driveTrainer(force) {
+    const tr = CP.ble.trainer(); if (!tr || !active()) return;
+    const c = S().trainer, a = R.wkAt;
+    if (force) tr.sent = {};
+    if (c.mode === 'off') { if (tr.mode !== 'off') tr.set('off', null); return; }
+    if (a && !a.done && c.mode === 'erg') { if (a.watts != null) tr.set('erg', a.watts); else tr.set('level', c.level); return; }
+    tr.set(c.mode, c.mode === 'erg' ? c.erg : c.mode === 'level' ? c.level : (CP.ride.simGrade ? CP.ride.simGrade() : c.sim));
   }
   function fire(msg) { const e = $('#rAlert'); if (!e) return; e.textContent = msg; e.hidden = false; if (S().sound) beep(3); buzz(); clearTimeout(R.alT); R.alT = setTimeout(() => { e.hidden = true; }, 8000); }
   function paintCtl() {
@@ -141,7 +189,8 @@
   }
 
   /* ---------- starting, stopping, saving ---------- */
-  function persist() { if (!R.rec || !active()) return; R.lastSave = now(); CP.store.putActive({ profile: profile(), savedAt: now(), state: R.rec.save() }).catch(() => {}); }
+  function persist() { if (!R.rec || !active()) return; R.lastSave = now(); CP.store.putActive({ profile: profile(), savedAt: now(), state: R.rec.save(), wk: R.wk ? { id: R.wk.w.id, skip: R.wk.player.skip, done: R.wk.player.done, fin: !!R.wk.fin } : null }).catch(() => {}); }
+  function newWorkout(id, saved) { const w = id && CP.coach.byId(id); if (!w) return null; const p = new CP.train.Player(w, S().ftp); if (saved) { p.skip = saved.skip || 0; p.done = !!saved.done; } return { w, player: p, lastI: saved ? -2 : -1, fin: !!(saved && saved.fin) }; }
   function start() {
     const p = S().profile;
     if (GPS_PROFILE(p) && R.gps.state !== 'ok') {
@@ -152,7 +201,8 @@
   }
   function go() {
     const p = S().profile; R.profile = p; beep(0);
-    const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null); R.rec.lastFix = pre || null; R.rec.profile = p;
+    const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null, p); R.rec.lastFix = pre || null; R.rec.profile = p;
+    R.wk = newWorkout(S().wkId); R.wkAt = null; R.rng = {};
     R.rec.start(now()); R.pg = 0; if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist(); A().render();
   }
   function stopSheet() {
@@ -167,11 +217,12 @@
   function defaultName(rec) { const h = new Date(rec.startT || now()).getHours(); return (h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night') + ' ' + CP.profiles[profile()].name + ' ride'; }
   function finish(name) {
     const rec = R.rec; rec.stop(now());
-    const ride = rec.ride({ id: 'r' + rec.startT, name, profile: profile(), weightKg: S().weight, build: CP.build });
-    CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
+    const ride = rec.ride({ id: 'r' + rec.startT, name, profile: profile(), weightKg: S().weight, build: CP.build, workout: R.wk ? R.wk.w.name : null, workoutTest: R.wk && R.wk.w.test ? R.wk.w.test : null });
+    CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); CP.coach.afterRide(ride, () => {}); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
   }
   function end(savedId) {
-    unmount(); wakeOff(); clearTimeout(R.alT); const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre); R.rec.lastFix = pre || null; R.profile = null; R.ctlKey = '';
+    const tr = CP.ble.trainer(); if (tr) tr.set('off', null);
+    unmount(); wakeOff(); clearTimeout(R.alT); R.wk = null; R.wkAt = null; const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre); R.rec.lastFix = pre || null; R.profile = null; R.ctlKey = '';
     CP.store.clearActive().catch(() => {}); R.recover = null;
     if (savedId) { A().toast('Ride saved'); CP.history.open(savedId); A().go('history'); } else { A().toast('Ride discarded'); A().go('ride'); }
   }
@@ -185,7 +236,7 @@
     return '<div class="card"><h2>Ride interrupted</h2><p>A ride was in progress when the app closed: <b>' + U.dist(d) + ' km</b> in <b>' + U.time(tm) + '</b>, started ' + U.esc(U.dateTime(s.startT)) + '.</p><button class="btn pri" id="rcGo">Continue this ride</button><p></p><div class="row"><button class="btn" id="rcSave">Save it</button><button class="btn bad" id="rcDis">Discard</button></div></div>';
   }
   function recoverRec() {
-    const a = R.recover, rec = CP.Recorder.load(a.state, opts()); const lastT = rec.points.length ? rec.points[rec.points.length - 1].t : rec.lastT;
+    const a = R.recover, rec = CP.Recorder.load(a.state, opts(a.profile)); R.wk = newWorkout(a.wk && a.wk.id, a.wk); const lastT = rec.points.length ? rec.points[rec.points.length - 1].t : rec.lastT;
     if (rec.status === 'recording') { rec.status = 'paused'; rec.events.push({ t: lastT, type: 'stop' }); }
     rec.last = null; rec.slowSince = null; rec.lastT = lastT; rec.profile = a.profile; return rec;
   }
@@ -201,12 +252,12 @@
     const s = S();
     return (R.recover ? recoverHtml() : '') +
       '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
-      '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
+      '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' + CP.coach.idleHtml() +
       '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
   }
   function bindIdle() {
     $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
-    $('#rStart').onclick = start; bindRecover();
+    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle();
     if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
   }
   function leave() { if (!active()) gpsOff(); }
@@ -299,5 +350,5 @@
   root.addEventListener('resize', () => { if (R.mounted) { setTimeout(() => { fitAll(); if (R.map) R.map.invalidate(); const pgs = $('#rPages'); if (pgs) pgs.scrollLeft = R.pg * pgs.clientWidth; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, R.rec.dist); }, 80); } });
   try { if (navigator.getBattery) navigator.getBattery().then(b => { R.battery = b.level; b.addEventListener('levelchange', () => { R.battery = b.level; }); }).catch(() => {}); } catch (e) {}
 
-  CP.ride = { active, mount, unmount, idleHtml, bindIdle, leave, checkRecover, settingsHtml, bindSettings, gpsOff, tick, state: () => R, beep };
+  CP.ride = { cfg: S, workout: () => R.wk, driveTrainer, active, mount, unmount, idleHtml, bindIdle, leave, checkRecover, settingsHtml, bindSettings, gpsOff, tick, state: () => R, beep };
 })(typeof window !== 'undefined' ? window : globalThis);

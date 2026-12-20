@@ -52,6 +52,7 @@
     if (has('cad')) rf.push([4, 'cad', 'uint8']);
     if (has('pwr')) rf.push([7, 'pwr', 'uint16']);
     if (has('tmp')) rf.push([13, 'tmp', 'sint8']);
+    if (has('bal')) rf.push([30, 'bal', 'uint8']);
     const rec = new Kind(2, 20, rf);
     define(w, ev); define(w, rec);
 
@@ -64,13 +65,13 @@
       if (it.e) data(w, ev, { ts: fts(it.t), event: 0, type: it.e.type === 'start' ? 0 : 4 });
       else {
         const p = it.p;
-        data(w, rec, { ts: fts(p.t), lat: p.lat == null ? null : semi(p.lat), lon: p.lon == null ? null : semi(p.lon), dist: num(p.d, 100), alt: num(p.alt, 5, 500), spd: num(p.spd, 1000), hr: p.hr, cad: p.cad, pwr: p.pwr, tmp: p.tmp });
+        data(w, rec, { ts: fts(p.t), lat: p.lat == null ? null : semi(p.lat), lon: p.lon == null ? null : semi(p.lon), dist: num(p.d, 100), alt: num(p.alt, 5, 500), spd: num(p.spd, 1000), hr: p.hr, cad: p.cad, pwr: p.pwr, tmp: p.tmp, bal: p.bal == null ? null : (100 - p.bal) | 0x80 });
       }
     }
 
     const lapK = new Kind(3, 19, [[253, 'ts', 'uint32'], [0, 'event', 'enum'], [1, 'type', 'enum'], [2, 'start', 'uint32'], [3, 'slat', 'sint32'], [4, 'slon', 'sint32'], [5, 'elat', 'sint32'], [6, 'elon', 'sint32'],
       [7, 'elapsed', 'uint32'], [8, 'timer', 'uint32'], [9, 'dist', 'uint32'], [13, 'avgSpd', 'uint16'], [14, 'maxSpd', 'uint16'], [15, 'hrAvg', 'uint8'], [16, 'hrMax', 'uint8'], [17, 'cadAvg', 'uint8'], [18, 'cadMax', 'uint8'],
-      [19, 'pwAvg', 'uint16'], [20, 'pwMax', 'uint16'], [21, 'asc', 'uint16'], [22, 'desc', 'uint16'], [24, 'trigger', 'enum'], [25, 'sport', 'enum'], [254, 'idx', 'uint16']]);
+      [19, 'pwAvg', 'uint16'], [20, 'pwMax', 'uint16'], [21, 'asc', 'uint16'], [22, 'desc', 'uint16'], [24, 'trigger', 'enum'], [25, 'sport', 'enum'], [33, 'np', 'uint16'], [254, 'idx', 'uint16']]);
     define(w, lapK);
     const TRIG = { manual: 0, time: 1, distance: 2, position: 3, start: 0 };
     laps.forEach((l, i) => {
@@ -79,16 +80,18 @@
       data(w, lapK, { ts: fts(end), event: 9, type: 1, start: fts(l.startT), slat: first && first.lat != null ? semi(first.lat) : null, slon: first && first.lat != null ? semi(first.lon) : null, elat: lastP && lastP.lat != null ? semi(lastP.lat) : null, elon: lastP && lastP.lat != null ? semi(lastP.lon) : null,
         elapsed: num((end - l.startT) / 1000, 1000), timer: num(timer / 1000, 1000), dist: num(dist, 100), avgSpd: timer > 0 ? num(dist / (timer / 1000), 1000) : null, maxSpd: num(l.maxSpd, 1000),
         hrAvg: num(st.hrAvg), hrMax: st.hrMax, cadAvg: num(st.cadAvg), cadMax: st.cadMax, pwAvg: num(st.pwAvg), pwMax: st.pwMax,
-        asc: num(l.endT ? l.asc : ride.asc - l.startAsc), desc: num(l.endT ? l.desc : ride.desc - l.startDesc), trigger: TRIG[l.trigger] || 0, sport: 2, idx: i });
+        asc: num(l.endT ? l.asc : ride.asc - l.startAsc), desc: num(l.endT ? l.desc : ride.desc - l.startDesc), trigger: TRIG[l.trigger] || 0, sport: 2, np: num(l.np), idx: i });
     });
 
     const st = stats(pts), sess = new Kind(4, 18, [[253, 'ts', 'uint32'], [0, 'event', 'enum'], [1, 'type', 'enum'], [2, 'start', 'uint32'], [3, 'slat', 'sint32'], [4, 'slon', 'sint32'], [5, 'sport', 'enum'], [6, 'sub', 'enum'],
       [7, 'elapsed', 'uint32'], [8, 'timer', 'uint32'], [9, 'dist', 'uint32'], [11, 'kcal', 'uint16'], [14, 'avgSpd', 'uint16'], [15, 'maxSpd', 'uint16'], [16, 'hrAvg', 'uint8'], [17, 'hrMax', 'uint8'], [18, 'cadAvg', 'uint8'], [19, 'cadMax', 'uint8'],
-      [20, 'pwAvg', 'uint16'], [21, 'pwMax', 'uint16'], [22, 'asc', 'uint16'], [23, 'desc', 'uint16'], [25, 'firstLap', 'uint16'], [26, 'numLaps', 'uint16'], [254, 'idx', 'uint16']]);
-    define(w, sess); const p0 = pts.find(p => p.lat != null);
+      [20, 'pwAvg', 'uint16'], [21, 'pwMax', 'uint16'], [22, 'asc', 'uint16'], [23, 'desc', 'uint16'], [25, 'firstLap', 'uint16'], [26, 'numLaps', 'uint16'],
+      [34, 'np', 'uint16'], [35, 'tss', 'uint16'], [36, 'if', 'uint16'], [45, 'ftp', 'uint16'], [48, 'work', 'uint32'], [254, 'idx', 'uint16']]);
+    define(w, sess); const p0 = pts.find(p => p.lat != null), sm = ride.sum || {};
     data(w, sess, { ts: fts(ride.endT), event: 8, type: 1, start: fts(ride.startT), slat: p0 ? semi(p0.lat) : null, slon: p0 ? semi(p0.lon) : null, sport: 2, sub: SUB_SPORT[ride.profile] != null ? SUB_SPORT[ride.profile] : 0,
       elapsed: num((ride.endT - ride.startT) / 1000, 1000), timer: num(ride.timer / 1000, 1000), dist: num(ride.dist, 100), kcal: ride.kcal, avgSpd: ride.timer > 0 ? num(ride.dist / (ride.timer / 1000), 1000) : null, maxSpd: num(ride.maxSpd, 1000),
-      hrAvg: num(st.hrAvg), hrMax: st.hrMax, cadAvg: num(st.cadAvg), cadMax: st.cadMax, pwAvg: num(st.pwAvg), pwMax: st.pwMax, asc: num(ride.asc), desc: num(ride.desc), firstLap: 0, numLaps: laps.length, idx: 0 });
+      hrAvg: num(st.hrAvg), hrMax: st.hrMax, cadAvg: num(st.cadAvg), cadMax: st.cadMax, pwAvg: num(st.pwAvg), pwMax: st.pwMax, asc: num(ride.asc), desc: num(ride.desc), firstLap: 0, numLaps: laps.length, idx: 0,
+      np: num(sm.np), tss: num(sm.tss, 10), if: num(sm.IF, 1000), ftp: sm.np != null ? num(ride.ftp) : null, work: sm.kj != null ? num(sm.kj, 1000) : null });
 
     const act = new Kind(5, 34, [[253, 'ts', 'uint32'], [0, 'timer', 'uint32'], [1, 'sessions', 'uint16'], [2, 'type', 'enum'], [3, 'event', 'enum'], [4, 'evtype', 'enum'], [5, 'local', 'uint32']]);
     define(w, act); data(w, act, { ts: fts(ride.endT), timer: num(ride.timer / 1000, 1000), sessions: 1, type: 0, event: 26, evtype: 1, local: fts(ride.endT) + tz });

@@ -221,7 +221,8 @@ console.log('\n=== E. indoor ===');
   await page.goto(site.url + '/', { waitUntil: 'networkidle' }); const T0 = Date.UTC(2026, 11, 20, 18, 0, 0);
   await page.evaluate(t => { window.__cpNow = () => t; }, T0); await tap(page, '#pfSeg button[data-p="indoor"]', 'profile Indoor'); await tap(page, '#rStart', 'Start');
   await page.waitForTimeout(300); log((await text(page, '#rSt')) === 'RECORDING', 'E: indoor ride starts with no GPS and no question');
-  await page.evaluate(t => { window.__cpNow = () => t; window.CP.ride.tick(); }, T0 + 25 * 60000 + 30000); log((await cellVal(page, 'rideTime')) === '25:30', 'E: ride time counts on its own (' + await cellVal(page, 'rideTime') + ')');
+  await page.evaluate(t0 => { for (let s = 1; s <= 1530; s++) { const t = t0 + s * 1000; window.__cpNow = () => t; window.CP.ride.tick(); } }, T0);   // the screen ticks every second
+  log((await cellVal(page, 'rideTime')) === '25:30', 'E: ride time counts on its own (' + await cellVal(page, 'rideTime') + ')');
   await all3(page, 'E indoor ride'); await page.screenshot({ path: SHOTS + '/ride-e1-indoor.png' }); await goPage(page, 1); await all3(page, 'E indoor lap page');
   await tap(page, '#cS', 'Stop'); await tap(page, '#sSave', 'Save ride'); await page.waitForSelector('#hBack'); const b = await text(page, '#main');
   log(b.includes('25:30') && !b.includes('Route') && b.includes('Indoor'), 'E: indoor ride detail has time and no map'); await all3(page, 'E indoor detail');

@@ -20,7 +20,7 @@
   }
   const req = r => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
   /* the small summary shown in lists (the points stay in 'rides') */
-  const metaOf = r => ({ id: r.id, name: r.name || '', profile: r.profile, startT: r.startT, endT: r.endT, timer: r.timer, dist: r.dist, avgSpd: r.avgSpd, maxSpd: r.maxSpd, asc: r.asc, desc: r.desc, kcal: r.kcal, laps: (r.laps || []).length, hasGps: (r.points || []).some(p => p.lat != null) });
+  const metaOf = r => ({ id: r.id, name: r.name || '', profile: r.profile, startT: r.startT, endT: r.endT, timer: r.timer, dist: r.dist, avgSpd: r.avgSpd, maxSpd: r.maxSpd, asc: r.asc, desc: r.desc, kcal: r.kcal, laps: (r.laps || []).length, hasGps: (r.points || []).some(p => p.lat != null), sum: r.sum || null, workout: r.workout || null, indoor: !!r.indoor });
   CP.store = {
     open,
     putRide(r) { return tx(['rides', 'meta'], 'readwrite', t => { t.objectStore('rides').put(r); t.objectStore('meta').put(metaOf(r)); }); },

@@ -11,8 +11,11 @@
     minPointMs: 1000,    // record at most one point a second
     autoLapM: 0,         // auto-lap every this many metres (0 = off)
     autoLapPos: false,   // auto-lap when you pass the start again
-    weightKg: 75
+    weightKg: 75,
+    indoor: false,       // no GPS: distance comes from the trainer or speed sensor, the timer from the clock
+    ftp: 200, maxHr: 190 // for intensity, training stress and stamina
   };
+  const BESTS = [5, 60, 300, 1200];  // best average power over these many seconds (sprint, 1 minute, 5 minutes, 20 minutes)
   /* metabolic equivalent of cycling at a given speed (km/h): the standard compendium steps */
   function met(kmh) { return kmh < 5 ? 2.5 : kmh < 16 ? 4.0 : kmh < 19.3 ? 6.8 : kmh < 22.5 ? 8.0 : kmh < 25.7 ? 10.0 : kmh < 32 ? 12.0 : 15.8; }
 
@@ -25,19 +28,23 @@
     this.dist = 0; this.maxSpd = 0; this.asc = 0; this.desc = 0; this.kcal = 0;
     this.spd = 0; this.last = null; this.pre = null; this.lastFix = null; this.altS = null; this.altRef = null; this.grade = 0;
     this.slowSince = null; this.rejects = 0; this.sensors = {}; this.startPos = null; this.lapSeq = 0; this.autoPaused = 0;
+    /* one number a second while recording: power (0 when coasting) and heart rate, for averages, normalized power, bests and analysis later */
+    this.secT = null; this.pws = []; this.hrs = [];
+    this.st = { pSeen: false, pS: 0, pM: 0, np4: 0, npN: 0, hS: 0, hN: 0, hM: 0, cS: 0, cN: 0, cM: 0, work: 0, best: {}, wbal: null, load: 0 };
   };
   function newLap(r, t, trigger) {
     r.lapSeq++;
     return { n: r.lapSeq, startT: t, endT: null, startTimer: r.timer, startDist: r.dist, startAsc: r.asc, startDesc: r.desc, maxSpd: 0, trigger: trigger || 'manual',
-      lat: r.last ? r.last.lat : (r.pre ? r.pre.lat : null), lon: r.last ? r.last.lon : (r.pre ? r.pre.lon : null), timer: 0, dist: 0, asc: 0, desc: 0 };
+      lat: r.last ? r.last.lat : (r.pre ? r.pre.lat : null), lon: r.last ? r.last.lon : (r.pre ? r.pre.lon : null), timer: 0, dist: 0, asc: 0, desc: 0,
+      i0: r.pws ? r.pws.length : 0, i1: null, h0: r.hrs ? r.hrs.length : 0, h1: null, cS: 0, cN: 0, cM: 0 };
   }
-  function closeLap(r, lap, t) { lap.endT = t; lap.timer = r.timer - lap.startTimer; lap.dist = r.dist - lap.startDist; lap.asc = r.asc - lap.startAsc; lap.desc = r.desc - lap.startDesc; if (r.last) { lap.elat = r.last.lat; lap.elon = r.last.lon; } }
+  function closeLap(r, lap, t) { lap.endT = t; lap.timer = r.timer - lap.startTimer; lap.dist = r.dist - lap.startDist; lap.asc = r.asc - lap.startAsc; lap.desc = r.desc - lap.startDesc; if (r.last) { lap.elat = r.last.lat; lap.elon = r.last.lon; } lap.i1 = r.pws.length; lap.h1 = r.hrs.length; Object.assign(lap, lapStats(r, lap)); }
   P.curLap = function () { return this.laps[this.laps.length - 1] || null; };
   P.advance = function (t) { if (t <= this.lastT) return; if (this.status === 'recording') this.timer += t - this.lastT; this.lastT = t; };
 
   P.start = function (t) {
     if (this.status !== 'idle') return;
-    this.status = 'recording'; this.startT = t; this.lastT = t; this.events.push({ t, type: 'start' });
+    this.status = 'recording'; this.startT = t; this.lastT = t; this.secT = t; this.events.push({ t, type: 'start' });
     if (this.pre) { this.startPos = { lat: this.pre.lat, lon: this.pre.lon }; if (isFinite(this.pre.alt)) { this.altS = this.pre.alt; this.altRef = this.pre.alt; } }
     this.laps.push(newLap(this, t, 'start'));
   };
@@ -61,8 +68,52 @@
     this.advance(t); if (this.status === 'recording') this.events.push({ t, type: 'stop' });
     closeLap(this, this.curLap(), t); this.endT = t; this.status = 'stopped';
   };
-  /* a sensor reading (heart rate, cadence, power, temperature) to be stamped on the next points */
-  P.sensor = function (s) { Object.assign(this.sensors, s); };
+  /* a sensor reading (hr, cad, pwr, bal = left leg %, spd from a trainer or wheel sensor, tmp) to be stamped on the next points.
+     null clears a value (the sensor went quiet or was disconnected). */
+  P.sensor = function (s) { for (const k of Object.keys(s)) { if (s[k] == null || !isFinite(s[k])) delete this.sensors[k]; else this.sensors[k] = s[k]; } };
+
+  /* called often (the screen does it twice a second): handles each whole second since the last call */
+  P.tick = function (t) {
+    if (this.status === 'idle' || this.status === 'stopped' || this.secT == null) return;
+    if (t - this.secT > this.o.gapMs) {
+      /* the app was asleep (screen locked): indoors that time is not riding time and nothing is known about it */
+      if (this.o.indoor && this.status === 'recording') { this.advance(this.secT); this.gaps.push({ a: this.secT, b: t, bridged: 0 }); this.events.push({ t: this.secT, type: 'stop' }, { t, type: 'start' }); this.lastT = t; this.slowSince = null; }
+      this.secT = t; return;
+    }
+    while (t - this.secT >= 1000) { this.secT += 1000; this.second(this.secT); }
+  };
+  P.second = function (s) {
+    const S = this.sensors, st = this.st, o = this.o;
+    if (o.indoor && (this.status === 'recording' || this.status === 'autopaused')) {
+      const v = S.spd || 0, still = v < 1 && !(S.pwr > 0) && !(S.cad > 0), moving = v >= o.autoResumeAbove || S.pwr > 20 || S.cad > 20;
+      if (this.status === 'recording') { this.advance(s); if (o.autoPause && still && (S.spd != null || S.pwr != null || S.cad != null)) { if (this.slowSince == null) this.slowSince = s - 1000; if (s - this.slowSince >= o.autoPauseAfterMs) this.pause(s, 'auto'); } else this.slowSince = null; }
+      else if (moving) this.resume(s, 'auto');
+    }
+    if (this.status !== 'recording') return;
+    const lap = this.curLap();
+    if (o.indoor) {
+      this.spd = S.spd || 0; this.dist += this.spd; if (this.spd > this.maxSpd) this.maxSpd = this.spd; if (lap && this.spd > lap.maxSpd) lap.maxSpd = this.spd;
+      if (!st.pSeen && S.pwr == null) this.kcal += (this.spd > 0.5 ? met(this.spd * 3.6) : 5.5) * o.weightKg / 3600;
+      this.addPoint({ t: s, lat: null, lon: null, acc: null }); this.autoLap({ t: s, lat: null, lon: null });
+    }
+    if (S.pwr != null || st.pSeen) {
+      const p = S.pwr != null ? Math.max(0, Math.round(S.pwr)) : 0, a = this.pws; st.pSeen = true; a.push(p);
+      st.pS += p; if (p > st.pM) st.pM = p; st.work += p; this.kcal += p / 1004;      // joules; a rider turns about a quarter of the food energy into power, so 1 kJ of work is about 1 kcal
+      if (a.length >= 30) { let m = 0; for (let i = a.length - 30; i < a.length; i++) m += a[i]; m /= 30; st.np4 += m * m * m * m; st.npN++; }
+      for (const d of BESTS) if (a.length >= d) { let m = 0; for (let i = a.length - d; i < a.length; i++) m += a[i]; m /= d; if (!(st.best[d] >= m)) st.best[d] = Math.round(m); }
+      this.effort(p / o.ftp);
+    } else if (S.hr != null) this.effort(S.hr / (0.9 * o.maxHr));     // no power meter: heart rate against threshold (about 90% of max)
+    if (S.hr != null) { const h = Math.round(S.hr); this.hrs.push(h); st.hS += h; st.hN++; if (h > st.hM) st.hM = h; } else this.hrs.push(0);
+    if (S.cad > 0) { const c = S.cad; st.cS += c; st.cN++; if (c > st.cM) st.cM = c; if (lap) { lap.cS += c; lap.cN++; if (c > lap.cM) lap.cM = c; } }
+  };
+  /* stamina: a short-term tank (the work you can do above threshold; it refills when you ease off) inside a long-term one that
+     empties with the ride's training stress. e is effort, 1 = threshold. */
+  const TANK = 80;   // threshold-seconds above threshold a rider can do from full (W' of about 20 kJ at 250 W)
+  P.effort = function (e) {
+    const st = this.st; if (st.wbal == null) st.wbal = TANK;
+    if (e > 1) st.wbal = Math.max(0, st.wbal - (e - 1)); else st.wbal += (1 - e) * (TANK - st.wbal) / TANK * 0.35;
+    st.load += e * e / 36;   // 1 hour at threshold = 100
+  };
 
   P.fix = function (f) {
     this.lastFix = f;
@@ -93,7 +144,7 @@
     }
     this.seed(f);
     if (this.status === 'recording') {
-      if (raw >= 0.5) { this.dist += inc; this.kcal += met(this.spd * 3.6) * this.o.weightKg * (dt / 3600); }
+      if (raw >= 0.5) { this.dist += inc; if (!this.st.pSeen) this.kcal += met(this.spd * 3.6) * this.o.weightKg * (dt / 3600); }
       if (this.spd > this.maxSpd) this.maxSpd = this.spd;
       const lap = this.curLap(); if (lap && this.spd > lap.maxSpd) lap.maxSpd = this.spd;
       this.climb(f); this.last = f; this.addPoint(f); this.autoLap(f);
@@ -111,7 +162,7 @@
   };
   P.addPoint = function (f) {
     const s = this.sensors;
-    this.points.push({ t: f.t, lat: f.lat, lon: f.lon, alt: this.altS, spd: this.spd, acc: f.acc, d: this.dist, hr: s.hr != null ? s.hr : null, cad: s.cad != null ? s.cad : null, pwr: s.pwr != null ? s.pwr : null, tmp: s.tmp != null ? s.tmp : null });
+    this.points.push({ t: f.t, lat: f.lat, lon: f.lon, alt: this.altS, spd: this.spd, acc: f.acc, d: this.dist, hr: s.hr != null ? Math.round(s.hr) : null, cad: s.cad != null ? Math.round(s.cad) : null, pwr: s.pwr != null ? Math.round(s.pwr) : null, tmp: s.tmp != null ? s.tmp : null, bal: s.bal != null ? Math.round(s.bal) : null });
   };
   P.autoLap = function (f) {
     const lap = this.curLap(); if (!lap) return;
@@ -129,20 +180,45 @@
       alt: this.altS, grade: live ? this.grade : 0, ascent: this.asc, descent: this.desc, calories: this.kcal,
       lapNo: lap ? lap.n : 0, lapTime: lapTimer, lapDist, lapAvgSpeed: lapTimer > 0 ? lapDist / (lapTimer / 1000) : 0, lapMaxSpeed: lap ? lap.maxSpd : 0,
       lat: this.lastFix ? this.lastFix.lat : null, lon: this.lastFix ? this.lastFix.lon : null, acc: this.lastFix ? this.lastFix.acc : null,
-      hr: this.sensors.hr != null ? this.sensors.hr : null, cad: this.sensors.cad != null ? this.sensors.cad : null, pwr: this.sensors.pwr != null ? this.sensors.pwr : null, tmp: this.sensors.tmp != null ? this.sensors.tmp : null
+      hr: nn(this.sensors.hr), cad: nn(this.sensors.cad), pwr: nn(this.sensors.pwr), tmp: nn(this.sensors.tmp), bal: nn(this.sensors.bal), sensorSpd: nn(this.sensors.spd),
+      ...this.power(lap)
     };
   };
+  const nn = v => (v != null ? v : null);
+  function avgLast(a, n) { if (!a.length) return null; const k = Math.min(n, a.length); let m = 0; for (let i = a.length - k; i < a.length; i++) m += a[i]; return m / k; }
+  function npOf(a) { if (a.length < 30) return null; let s4 = 0, n = 0, m = 0; for (let i = 0; i < a.length; i++) { m += a[i]; if (i >= 30) m -= a[i - 30]; if (i >= 29) { const x = m / 30; s4 += x * x * x * x; n++; } } return Math.pow(s4 / n, 0.25); }
+  function lapStats(r, lap) {
+    const pa = r.pws.slice(lap.i0, lap.i1 == null ? r.pws.length : lap.i1), ha = r.hrs.slice(lap.h0, lap.h1 == null ? r.hrs.length : lap.h1).filter(h => h > 0);
+    const sum = a => a.reduce((x, y) => x + y, 0);
+    return { pwAvg: pa.length ? sum(pa) / pa.length : null, pwMax: pa.length ? Math.max.apply(null, pa) : null, np: npOf(pa), hrAvg: ha.length ? sum(ha) / ha.length : null, hrMax: ha.length ? Math.max.apply(null, ha) : null, cadAvg: lap.cN ? lap.cS / lap.cN : null, cadMax: lap.cN ? lap.cM : null };
+  }
+  /* power, heart rate and training numbers for the screen and the saved ride */
+  P.power = function (lap) {
+    const st = this.st, o = this.o, a = this.pws, has = st.pSeen && a.length > 0, np = st.npN ? Math.pow(st.np4 / st.npN, 0.25) : null, IF = np != null ? np / o.ftp : null, sec = this.timerNow() / 1000;
+    const ls = lap ? lapStats(this, lap) : {};
+    const pot = Math.max(0, 100 - st.load), tank = st.wbal == null ? 1 : st.wbal / TANK;
+    return {
+      p3: has ? avgLast(a, 3) : null, p10: has ? avgLast(a, 10) : null, p30: has ? avgLast(a, 30) : null, avgPwr: has ? st.pS / a.length : null, maxPwr: has ? st.pM : null,
+      np, IF, tss: np != null ? sec * np * IF / (o.ftp * 3600) * 100 : null, kj: has ? st.work / 1000 : null, best: Object.assign({}, st.best),
+      avgHr: st.hN ? st.hS / st.hN : null, maxHr: st.hN ? st.hM : null, avgCad: st.cN ? st.cS / st.cN : null, maxCad: st.cN ? st.cM : null,
+      lapPwr: ls.pwAvg != null ? ls.pwAvg : null, lapNp: ls.np != null ? ls.np : null, lapHr: ls.hrAvg != null ? ls.hrAvg : null, lapCad: ls.cadAvg != null ? ls.cadAvg : null,
+      load: st.wbal == null ? null : st.load, stamina: st.wbal == null ? null : pot * tank, potential: st.wbal == null ? null : pot, ftp: o.ftp, maxHrSet: o.maxHr, weightKg: o.weightKg
+    };
+  };
+  P.timerNow = function () { return this.timer + (this.status === 'recording' && this.secT > this.lastT ? this.secT - this.lastT : 0); };
   /* the finished ride as plain data, for storing and exporting */
   P.ride = function (extra) {
     const timer = this.timer;
     return Object.assign({
       startT: this.startT, endT: this.endT, timer, elapsed: this.endT - this.startT, dist: this.dist, avgSpd: timer > 0 ? this.dist / (timer / 1000) : 0, maxSpd: this.maxSpd,
-      asc: this.asc, desc: this.desc, kcal: Math.round(this.kcal), points: this.points, laps: this.laps, events: this.events, gaps: this.gaps, autoPaused: this.autoPaused
+      asc: this.asc, desc: this.desc, kcal: Math.round(this.kcal), points: this.points, laps: this.laps, events: this.events, gaps: this.gaps, autoPaused: this.autoPaused,
+      pws: this.st.pSeen ? this.pws : [], hrs: this.st.hN ? this.hrs : [], sum: summary(this.power(null)), ftp: this.o.ftp, maxHr: this.o.maxHr, indoor: !!this.o.indoor
     }, extra || {});
   };
+  function summary(p) { const r = v => (v == null ? null : Math.round(v * 10) / 10); return { avgPwr: r(p.avgPwr), maxPwr: p.maxPwr, np: r(p.np), IF: p.IF == null ? null : Math.round(p.IF * 1000) / 1000, tss: r(p.tss), kj: r(p.kj), best: p.best, avgHr: r(p.avgHr), maxHr: p.maxHr, avgCad: r(p.avgCad), maxCad: p.maxCad, load: r(p.load) }; }
   /* crash recovery: the whole state as plain data, and back */
   P.save = function () { const o = {}; for (const k of Object.keys(this)) if (k !== 'o') o[k] = this[k]; return o; };
   Recorder.load = function (data, opts) { const r = new Recorder(opts); Object.assign(r, data); return r; };
 
-  CP.Recorder = Recorder; CP.met = met;
+  CP.Recorder = Recorder; CP.met = met; CP.npOf = npOf;
 })(typeof window !== 'undefined' ? window : globalThis);

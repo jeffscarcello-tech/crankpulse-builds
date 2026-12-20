@@ -1,23 +1,23 @@
 # CrankPulse: status
 
-Last updated: Dec 20 2026 (step 3 built: ride screen, GPS recording, map, FIT export). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
+Last updated: Dec 20 2026 (step 4 built: Bluetooth sensors, FTMS smart trainer, workouts, FTP tests). Family bike computer (Garmin Edge class + friends, trophies, goals). Built like StrokePulse.
 
 ## Installed right now
-(Dec 20 2026: v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
+(Dec 20 2026: v0.3 = step 4, see below. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220d (v0.2.2)** installed Dec 20 | **c1** (SHA-256 46403a16…) | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261220e (v0.3)** installed Dec 20 | **c1** (SHA-256 46403a16…) | `/api/health` |
 | Live | not set up | n/a | n/a | n/a |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d591…, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
-- `source/`: `index.html` (page + styles), `js/` (util, geo, recorder, export, store, fields, map, ride, history, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c1), `workers/updater.js` (u1), `tests/`.
-- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220b, v0.2).
+- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c1), `workers/updater.js` (u1), `tests/`.
+- `test/app.json` + `test/build.txt`: the build the updater installs (cp-20261220e, v0.3).
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`.
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.3 next. Loader: c2 (only needed for the Google map key).
+App: cp-<date><letter>, label 0.4 next (step 5). Loader: c2 (only needed for the Google map key).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -32,10 +32,21 @@ How distance is measured: the phone's own speed added up over time (position noi
 Tests (all on this machine, nothing on a real phone): recorder 15, FIT/GPX/TCX export 12 (FIT opened with Garmin's own reader), server 20, app browser 251, ride browser 378 (real app, fake GPS replaying generated rides: road 14 km, MTB, stops and a screen-off gap; every ride screen at 375, 393, 430 px portrait and landscape and 1280 px desktop with huge numbers; light, dark, night; 69 different buttons tapped; downloads opened with Garmin's reader and an XML parser; interrupted ride recovery).
 Limits (web app on iPhone): GPS stops when the screen locks, so the screen is kept awake (Wake Lock, iOS 16.4 and newer); elevation is from GPS (no barometer in a web app, so ascent is less exact than a Garmin); rides are not in the cloud backup yet; map is Leaflet with OpenStreetMap until a Google Maps key is supplied (then loader c2 adds `/api/config`).
 
+## Step 4 (v0.3, Dec 20 2026): Bluetooth sensors, smart trainer, workouts
+What it does: Settings, Sensors pairs a heart-rate strap, speed/cadence sensor, power meter and any FTMS smart trainer (battery shown, Forget, wheel size, "which sensors to get" list). Remembered sensors reconnect by themselves where the browser allows it, otherwise the Ride tab says "Tap to connect"; a sensor that drops mid-ride reconnects by itself (1, 2, 4 ... 30 s). Settings, Training: FTP, max heart rate, zones (7 power, 5 heart rate), range alerts (heart rate, power, cadence too high or low for 10 s), workouts.
+New ride fields: heart rate, % max, zone, avg/max/lap; power, 3 s/10 s/30 s, avg, max, normalized, lap, % FTP, zone, W/kg, left/right balance; cadence avg/lap; work (kJ), TSS, IF; stamina and stamina potential (an estimate: a short-term tank above FTP inside a long-term one that empties with training stress). With sensors paired, outdoor profiles get a power/heart-rate screen as screen 2. Calories come from the power meter's work when there is one.
+Indoor trainer: a trainer page (ERG holds a power, Resistance %, Slope %, Off; + and − buttons; trainer power, speed, cadence). Indoor distance and speed come from the trainer or wheel sensor. Indoor auto-pause when the pedals stop.
+Workouts: a library (ramp FTP test, 20-minute FTP test, recovery, endurance, tempo, sweet spot, threshold, VO2 max, sprints), a builder (steps, ramps, interval blocks), a suggested workout of the day from fitness/fatigue/form (and an FTP test when FTP is missing or more than 6 weeks old). The workout page shows the step, target, power, step time left, next step and time left; ERG follows the workout; beeps count down the last 3 s and mark each new step, which also starts a lap; Next step and End test buttons. After a ramp test the app offers FTP = 75% of the best minute; after any ride with a best 20 minutes above FTP it offers 95% of it; a higher heart rate than the max is offered too.
+Saved rides and FIT files now carry normalized power, TSS, IF, FTP, work, lap normalized power, left/right balance, and per-second power and heart rate (for analysis in step 5).
+Code for the App Store version: all radio access is in one small transport in `js/ble.js` (pick, connect, listen, read, write). The App Store app swaps in a native Bluetooth plugin with the same calls; message parsing (`js/gatt.js`) and everything else stay the same.
+Tests (all on this machine, nothing on a real phone or real sensor): sensors node test 20 (Bluetooth messages built from the specs, trainer command bytes, NP against the textbook formula, TSS 100 for an hour at FTP, indoor distance and auto-pause, stamina, laps, zones, workout player, FTP maths, training load, FIT read back by Garmin's reader); sensors browser test 216 (real app with a fake Bluetooth radio: pairing, reconnect on reload, tap to connect, a sweet spot workout driving the trainer in ERG second by second, resistance and slope modes, the trainer dropping out and coming back, a quiet strap blanking, heart-rate alert, ramp test to a new FTP offer, outdoor ride with sensors, workout/trainer/power screens at 375, 393, 430 px portrait and landscape in light, dark and night with huge numbers, 69 different buttons tapped, FIT opened by Garmin's reader). The earlier tests still pass: recorder 15, export 12, server 20, app 251, ride 378 (the indoor check now ticks every second, because time while the app is asleep is not counted indoors either).
+Limits: Bluetooth needs the Bluefy browser on iPhone (Safari has no Bluetooth); Bluefy may forget sensors between visits, so a tap per sensor may be needed at the start; Bluetooth stops when the screen locks (the screen is kept awake); Slope mode uses the grade you set until routes arrive in step 7, then it follows the route; TrainingPeaks planned workouts wait for the API approval (step 8); never tried with a real sensor or trainer.
+
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.
 2. Support address for Report a problem: currently support@shotpulse.app (copied from StrokePulse). Confirm or change.
 3. Try the test site on your iPhone: sign in, Ride tab, a short walk or ride, Stop, Save, then send the FIT file. Tell me what looks wrong.
+3b. Trainer test: install Bluefy (free, App Store), open the test site in it, sign in, Settings, Sensors, Add a sensor, Smart trainer. Then Indoor, Workout, Ramp FTP test or Sweet spot. Tell me the trainer's make and model.
 4. Google Maps: a website-restricted key if you want the Google map instead of OpenStreetMap.
 5. Real web address (for example crankpulse.app, $8.20/yr) is a later decision; nothing bought. The test address ends in .jeffscarcello.workers.dev (account-wide).
 6. Live site: not set up. Needs your yes.

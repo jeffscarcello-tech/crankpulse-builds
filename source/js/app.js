@@ -86,7 +86,7 @@ function settingsHtml(){
     '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
     '<div class="item"><span class="l"><b>Email</b></span><span class="r">'+esc(u.email)+'</span></div></div></div>'+
    '<div class="card"><h2>Look</h2><div class="seg" id="themeSeg">'+['auto','light','dark','night'].map(function(t){return '<button data-t="'+t+'" aria-pressed="'+(st.theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">Night is dim red for riding in the dark.</p></div>'+
-   CP.ride.settingsHtml()+
+   CP.coach.sensorsHtml()+CP.coach.trainingHtml()+CP.ride.settingsHtml()+
    '<div class="card"><h2>App</h2><div class="list">'+
     '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
     '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
@@ -102,7 +102,7 @@ function bindSettings(){
   $('#sName').onclick=function(){sheet('<h3>Your name</h3><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
     $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}};
   [].forEach.call(document.querySelectorAll('#themeSeg button'),function(b){b.onclick=function(){st.theme=b.dataset.t;save();applyTheme();render()}});
-  CP.ride.bindSettings();
+  CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();
   $('#sUpd').onclick=checkButton;
   $('#sRep').onclick=reportSheet;
   $('#sBk').onclick=cloudBackup;
@@ -168,6 +168,9 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
 setTimeout(quietUpdateCheck,2500);
 
 CP.app={st:function(){return st},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:function(v){view=v;render()},fit:fit,choose:choose};
-render();afterReload();CP.ride.checkRecover();
+CP.ble.setup(function(){return CP.ride.cfg()},save);
+/* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */
+var bleT;CP.ble.on(function(){clearTimeout(bleT);bleT=setTimeout(function(){if(st.token&&!CP.ride.active()&&(view==='settings'||view==='ride')&&$('#sheet').style.display!=='flex')render()},150)});
+render();afterReload();CP.ride.checkRecover();CP.ble.reconnect();
 window.__CP={APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};
 })();

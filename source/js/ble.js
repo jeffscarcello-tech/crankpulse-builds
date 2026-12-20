@@ -1,0 +1,150 @@
+/* CrankPulse Bluetooth: pairing, reconnecting, reading sensors and driving a smart trainer.
+   All radio access goes through one small "transport" (pick a device, connect, listen, read, write).
+   Today it is Web Bluetooth (the Bluefy browser on iPhone); the App Store app plugs a native Bluetooth plugin in with the same
+   five calls, so nothing else changes. The message formats are in gatt.js. */
+(function (root) {
+  const CP = root.CP = root.CP || {};
+  const G = CP.gatt, U = G.UUID;
+  const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
+  const KINDS = {
+    hr: { name: 'Heart rate', svc: U.hrSvc, help: 'Chest strap or armband' },
+    csc: { name: 'Speed / cadence', svc: U.cscSvc, help: 'Wheel or crank sensor' },
+    power: { name: 'Power meter', svc: U.cpSvc, help: 'Pedals, crank or hub' },
+    trainer: { name: 'Smart trainer', svc: U.ftmsSvc, help: 'Any trainer with Bluetooth FTMS' }
+  };
+  const STALE = 5000;   // a reading older than this is dropped (the sensor stopped or went out of range)
+
+  /* ---------- the Web Bluetooth transport ---------- */
+  const web = {
+    available: () => !!(root.navigator && navigator.bluetooth && navigator.bluetooth.requestDevice),
+    request: kind => navigator.bluetooth.requestDevice({ filters: [{ services: [KINDS[kind].svc] }], optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc] }),
+    known: () => (navigator.bluetooth && navigator.bluetooth.getDevices ? navigator.bluetooth.getDevices().catch(() => []) : Promise.resolve([])),
+    connect(dev, onGone) {
+      dev.addEventListener('gattserverdisconnected', onGone);
+      return dev.gatt.connect().then(srv => {
+        const chr = (s, c) => srv.getPrimaryService(s).then(x => x.getCharacteristic(c));
+        return {
+          has: s => srv.getPrimaryService(s).then(() => true, () => false),
+          notify: (s, c, cb) => chr(s, c).then(ch => { ch.addEventListener('characteristicvaluechanged', e => cb(e.target.value)); return ch.startNotifications(); }),
+          read: (s, c) => chr(s, c).then(ch => ch.readValue()),
+          write: (s, c, bytes) => chr(s, c).then(ch => (ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes))),
+          close: () => { dev.removeEventListener('gattserverdisconnected', onGone); try { dev.gatt.disconnect(); } catch (e) {} }
+        };
+      });
+    }
+  };
+
+  /* ---------- the sensor manager ---------- */
+  const M = { transport: web, devs: {}, vals: {}, at: {}, listeners: [], cfg: () => ({ wheel: 2105, sensors: [] }), save: () => {} };
+  /* devs[id] = { id, name, kind, dev, link, state: off|connecting|on|lost, batt, revs, retry, trainer: {...} } */
+  const emit = () => M.listeners.forEach(f => { try { f(); } catch (e) {} });
+  function put(src, o) { const t = now(); for (const k of Object.keys(o)) if (o[k] != null && isFinite(o[k])) { M.vals[src + '.' + k] = o[k]; M.at[src + '.' + k] = t; } }
+  /* the best source for each reading: a power meter beats a trainer for power, a crank sensor beats a trainer for cadence, a strap beats a trainer for heart rate */
+  const ORDER = { pwr: ['power', 'trainer'], bal: ['power'], cad: ['power', 'csc', 'trainer'], spd: ['csc', 'trainer', 'power'], hr: ['hr', 'trainer'] };
+  function values(t) {
+    t = t == null ? now() : t; const out = {};
+    for (const k of Object.keys(ORDER)) { out[k] = null; for (const src of ORDER[k]) { const key = src + '.' + k; if (M.vals[key] != null && t - M.at[key] <= STALE) { out[k] = M.vals[key]; break; } } }
+    return out;
+  }
+  function onData(d, kind, v) {
+    const t = now();
+    if (kind === 'hr') { const m = G.parseHr(v); if (m.hr > 0) put('hr', { hr: m.hr }); }
+    else if (kind === 'csc') { const m = G.parseCsc(v), o = d.revs.feed(m, t, (M.cfg().wheel || 2105) / 1000); put('csc', o); }
+    else if (kind === 'power') { const m = G.parseCp(v), o = d.revs.feed(m, t, (M.cfg().wheel || 2105) / 1000); put('power', { pwr: Math.max(0, m.pwr), bal: m.balLeft, cad: o.cad, spd: o.spd }); }
+    else if (kind === 'bike') { const m = G.parseBike(v); put('trainer', { spd: m.spd, cad: m.cad, pwr: m.pwr != null ? Math.max(0, m.pwr) : null, hr: m.hr > 0 ? m.hr : null }); }
+  }
+
+  /* ---------- smart trainer control ---------- */
+  function Trainer(d) { this.d = d; this.mode = 'off'; this.target = null; this.feat = { power: true, level: true, sim: true }; this.range = { min: 0, max: 2000 }; this.q = Promise.resolve(); this.wait = null; this.ok = false; this.err = ''; this.sent = {}; }
+  Trainer.prototype.cmd = function (bytes) {
+    /* one command at a time: write, then wait (up to 3 s) for the trainer's answer to that command */
+    const d = this.d, op = bytes[0];
+    const run = () => new Promise(res => {
+      if (!d.link) return res({ ok: false, code: 0 });
+      const to = setTimeout(() => { this.wait = null; res({ ok: false, code: -1 }); }, 3000);
+      this.wait = { op, done: r => { clearTimeout(to); this.wait = null; res(r); } };
+      d.link.write(U.ftmsSvc, U.ftmsCtrl, bytes).catch(() => { clearTimeout(to); this.wait = null; res({ ok: false, code: -2 }); });
+    });
+    const p = this.q.then(run); this.q = p.catch(() => {}); return p;
+  };
+  Trainer.prototype.answer = function (v) { const r = G.parseCtrl(v); if (r.reply && this.wait && this.wait.op === r.op) this.wait.done(r); };
+  Trainer.prototype.takeControl = function () { return this.cmd(G.CMD.control()).then(r => { this.ok = r.ok; if (r.ok) return this.cmd(G.CMD.start()); this.err = r.code === -1 ? 'The trainer did not answer' : 'The trainer said no (' + (G.RESULT[r.code] || r.code) + ')'; return r; }).then(() => this.ok); };
+  /* send the current target; while a command is still on its way, only the newest target is kept and sent next */
+  Trainer.prototype.apply = function () {
+    if (this.busy) { this.pend = true; return this.busy; }
+    const m = this.mode, v = this.target; if (m === 'off' || v == null) return Promise.resolve();
+    const key = m + ':' + (m === 'sim' ? v.toFixed(1) : Math.round(v)); if (this.sent.key === key) return Promise.resolve(); this.sent.key = key;
+    const go = () => (m === 'erg' ? this.cmd(G.CMD.power(v)) : m === 'level' ? this.cmd(G.CMD.level(v)) : this.cmd(G.CMD.sim(v))).then(r => { if (!r.ok) { this.sent.key = ''; if (r.code === 5) this.ok = false; } return r; });
+    const p = (this.ok ? go() : this.takeControl().then(ok => (ok ? go() : null)));
+    this.busy = p.then(() => { this.busy = null; if (this.pend) { this.pend = false; return this.apply(); } }, () => { this.busy = null; });
+    return this.busy;
+  };
+  /* ERG holds a power (watts); level is a resistance 0-100%; sim follows a slope (percent grade) */
+  Trainer.prototype.set = function (mode, target) { const ch = mode !== this.mode; this.mode = mode; this.target = target; if (ch) emit(); return this.apply(); };
+
+  /* ---------- connecting ---------- */
+  function attach(d) {
+    if (!d.dev) return Promise.resolve(false);
+    d.state = 'connecting'; emit();
+    return M.transport.connect(d.dev, () => lost(d)).then(link => {
+      d.link = link; d.revs = new G.Revs(); const k = d.kind, jobs = [];
+      if (k === 'hr') jobs.push(link.notify(U.hrSvc, U.hrMeas, v => onData(d, 'hr', v)));
+      if (k === 'csc') jobs.push(link.notify(U.cscSvc, U.cscMeas, v => onData(d, 'csc', v)));
+      if (k === 'power') jobs.push(link.notify(U.cpSvc, U.cpMeas, v => onData(d, 'power', v)));
+      if (k === 'trainer') {
+        d.trainer = d.trainer || new Trainer(d); const tr = d.trainer; tr.ok = false; tr.sent = {};
+        jobs.push(link.notify(U.ftmsSvc, U.bikeData, v => onData(d, 'bike', v)), link.notify(U.ftmsSvc, U.ftmsCtrl, v => tr.answer(v)));
+        jobs.push(link.read(U.ftmsSvc, U.ftmsFeature).then(v => { tr.feat = G.parseFeature(v); }).catch(() => {}));
+        jobs.push(link.read(U.ftmsSvc, U.pwrRange).then(v => { tr.range = G.parseRange(v); }).catch(() => {}));
+      }
+      jobs.push(link.read(U.battSvc, U.battLevel).then(v => { d.batt = v.getUint8(0); }).catch(() => {}));
+      return Promise.all(jobs.map((j, i) => (i === 0 ? j : j.catch(() => {})))).then(() => {
+        d.state = 'on'; d.retry = 0; emit();
+        if (d.trainer && d.trainer.mode !== 'off') d.trainer.apply();
+        return true;
+      });
+    }).catch(e => { d.state = d.state === 'connecting' ? 'off' : d.state; d.err = String(e && e.message || e); emit(); return false; });
+  }
+  function lost(d) {
+    d.link = null; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; d.trainer.busy = null; d.trainer.pend = false; }
+    if (d.forgotten) return; d.state = 'lost'; emit();
+    /* try again by itself: 1 s, 2 s, 4 s ... up to every 30 s */
+    clearTimeout(d.rt); const wait = Math.min(30000, 1000 * Math.pow(2, d.retry || 0)); d.retry = (d.retry || 0) + 1;
+    d.rt = setTimeout(() => { if (d.state === 'lost' && !d.forgotten) attach(d).then(ok => { if (!ok && !d.forgotten) lost(d); }); }, wait);
+  }
+  function remember(d) { const c = M.cfg(); c.sensors = (c.sensors || []).filter(s => s.id !== d.id).concat([{ id: d.id, name: d.name, kind: d.kind }]); M.save(); }
+  /* the pairing list: pick a device of this kind (needs a tap), connect, remember it */
+  function pair(kind) {
+    if (!M.transport.available()) return Promise.reject(new Error('nobt'));
+    return M.transport.request(kind).then(dev => {
+      const id = dev.id || dev.name, d = M.devs[id] || (M.devs[id] = { id, name: dev.name || KINDS[kind].name, kind, state: 'off' });
+      d.dev = dev; d.kind = kind; d.name = dev.name || d.name; d.forgotten = false; remember(d); return attach(d).then(ok => ({ ok, d }));
+    });
+  }
+  /* reconnect the remembered sensors without a tap, where the browser allows it */
+  function reconnect() {
+    const saved = M.cfg().sensors || []; saved.forEach(s => { if (!M.devs[s.id]) M.devs[s.id] = { id: s.id, name: s.name, kind: s.kind, state: 'off' }; });
+    if (!M.transport.available()) return Promise.resolve(0);
+    return M.transport.known().then(list => Promise.all((list || []).map(dev => { const d = M.devs[dev.id]; if (!d || d.state === 'on' || d.state === 'connecting') return false; d.dev = dev; return attach(d); }))).then(r => r.filter(Boolean).length).catch(() => 0);
+  }
+  /* reconnect one remembered sensor with a tap (when the browser forgets devices between visits) */
+  function connect(id) {
+    const d = M.devs[id]; if (!d) return Promise.resolve(false);
+    if (d.dev) return attach(d);
+    return M.transport.request(d.kind).then(dev => { if ((dev.id || dev.name) !== id) { const n = M.devs[dev.id] || { id: dev.id, kind: d.kind, state: 'off' }; n.dev = dev; n.name = dev.name || d.name; M.devs[dev.id] = n; forget(id); remember(n); return attach(n); } d.dev = dev; return attach(d); });
+  }
+  function forget(id) {
+    const d = M.devs[id]; if (d) { d.forgotten = true; clearTimeout(d.rt); if (d.link) d.link.close(); d.link = null; delete M.devs[id]; }
+    const c = M.cfg(); c.sensors = (c.sensors || []).filter(s => s.id !== id); M.save();
+    Object.keys(M.vals).forEach(k => { if (d && k.startsWith(d.kind + '.')) delete M.vals[k]; }); emit();
+  }
+  function list() { reconnectList(); return Object.keys(M.devs).map(k => M.devs[k]); }
+  function reconnectList() { (M.cfg().sensors || []).forEach(s => { if (!M.devs[s.id]) M.devs[s.id] = { id: s.id, name: s.name, kind: s.kind, state: 'off' }; }); }
+  const trainer = () => { const d = list().find(x => x.kind === 'trainer' && x.state === 'on'); return d ? d.trainer : null; };
+
+  CP.ble = {
+    KINDS, available: () => M.transport.available(), use: t => { M.transport = t; }, setup: (cfg, save) => { M.cfg = cfg; M.save = save; },
+    pair, reconnect, connect, forget, list, values, trainer, on: f => { M.listeners.push(f); return () => { M.listeners = M.listeners.filter(x => x !== f); }; },
+    state: () => M, Trainer
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

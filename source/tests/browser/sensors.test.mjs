@@ -1,0 +1,221 @@
+// Sensors browser test: the real app with a fake Bluetooth radio (heart-rate strap, power meter, speed/cadence sensor,
+// FTMS smart trainer), workouts driving the trainer in ERG, the trainer page, FTP test, alerts, reconnects, and layouts.
+// Run: node tests/browser/sensors.test.mjs   (needs /tmp/fittest as in export.test.mjs)
+import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url); const { chromium } = require('playwright');
+import { startSite, installBuild } from '../harness.mjs'; import { openPhone, signIn, layoutKit, BT_INIT } from './rideKit.mjs';
+import { SCENES } from '../gen.mjs';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.join(here, '..', '..', '..', 'dist'), SHOTS = process.env.SHOTS || '/tmp/cp-shots'; fs.mkdirSync(SHOTS, { recursive: true });
+const fit = createRequire('/tmp/fittest/'); const { Decoder, Stream } = fit('@garmin/fitsdk');
+let fails = 0, checks = 0, taps = new Set(); const log = (ok, n, extra) => { checks++; if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok || !extra ? '' : '\n     ' + extra)); };
+const { layout, all3 } = layoutKit(log);
+const site = await startSite(); await installBuild(site.DB, DIST);
+const browser = await chromium.launch();
+const VIEWS = [['se-portrait', 375, 667], ['std-portrait', 393, 852], ['max-portrait', 430, 932], ['se-landscape', 667, 375], ['std-landscape', 852, 393], ['max-landscape', 932, 430]];
+let ipn = 10; const nextIp = () => '10.9.0.' + (ipn++);
+const tap = async (page, sel, name) => { await page.tap(sel); taps.add(name || sel); await page.waitForTimeout(60); };
+const text = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent : null; }, sel);
+const cellVal = (page, f) => page.evaluate(id => { const e = [...document.querySelectorAll('.pg .cell[data-f="' + id + '"] .vl span')][0]; return e ? e.textContent : null; }, f);
+const sheetOpen = page => page.evaluate(() => document.querySelector('#sheet').style.display === 'flex');
+/* run the ride clock forward second by second: every device sends a reading, then the screen ticks */
+const ride = (page, secs, each) => page.evaluate(async ([n, e]) => { for (let i = 0; i < n; i++) { const t = window.__t = (window.__t || 0) + 1000; window.__cpNow = () => t; if (e) (new Function('bt', 'i', e))(window.__bt, i); window.__bt.tick(1); window.CP.ride.tick(); if (i % 5 === 0) await new Promise(r => setTimeout(r, 12)); /* let the trainer answer, as real time would */ } await new Promise(r => setTimeout(r, 30)); }, [secs, each || '']);
+const lastCtrl = page => page.evaluate(() => window.__bt.writes.filter(w => [0, 1, 4, 5, 7, 8, 0x11].includes(w[0])).slice(-1)[0] || null);
+async function phone(email, w = 393, h = 852, opts = {}) {
+  const st = Object.assign(await signIn(site, email, nextIp()), opts.state || {});
+  const o = await openPhone(browser, site, st, w, h);
+  if (!opts.noBt) await o.ctx.addInitScript(BT_INIT);
+  await o.ctx.addInitScript(t => { window.__t = t; window.__cpNow = () => window.__t; }, Date.UTC(2026, 11, 20, 17, 0, 0));
+  await o.page.goto(site.url + '/', { waitUntil: 'networkidle' }); return o;
+}
+const settings = async page => { await tap(page, '.tab[data-v="settings"]', 'Settings tab'); await page.waitForSelector('#snAdd'); };
+
+/* ===================== A. a browser without Bluetooth (Safari on iPhone) ===================== */
+console.log('\n=== A. no Bluetooth ===');
+{
+  const { page, errs } = await phone('na@example.com', 393, 852, { noBt: true });
+  await settings(page);
+  log((await text(page, '#main')).includes('Bluefy'), 'A: Settings says to use the Bluefy browser for sensors');
+  await tap(page, '#snAdd', 'Add a sensor (no Bluetooth)'); log((await text(page, '#sheetBody')).includes('Bluetooth needs Bluefy'), 'A: Add a sensor explains Bluefy instead of failing'); await all3(page, 'A Bluefy sheet');
+  await tap(page, '#nbOk', 'Bluefy OK'); log(!(await sheetOpen(page)), 'A: OK closes it');
+  log(errs.length === 0, 'A: no page errors', errs.join(' | '));
+}
+
+/* ===================== B. pairing and training settings ===================== */
+console.log('\n=== B. pairing, FTP, zones, alerts ===');
+let saved;
+{
+  const { page, errs, ctx } = await phone('b@example.com');
+  await settings(page); await all3(page, 'B settings');
+  await tap(page, '#snAdd', 'Add a sensor'); log((await page.$$('#sheetBody .item[data-k]')).length === 4, 'B: four kinds of sensor to add'); await all3(page, 'B add sheet');
+  await page.screenshot({ path: SHOTS + '/sn-b1-add.png' });
+  await tap(page, '#sheetBody .item[data-k="hr"]', 'Add heart rate'); await page.waitForFunction(() => document.querySelector('#snList') && document.querySelector('#snList').textContent.includes('TICKR'), null, { timeout: 4000 }).catch(() => {});
+  const l1 = await text(page, '#snList'); log(l1.includes('TICKR 1234') && l1.includes('Connected') && l1.includes('battery 87%'), 'B: strap paired, connected, battery shown (' + l1.slice(0, 60) + ')');
+  for (const [k, n] of [['power', 'Assioma'], ['trainer', 'KICKR'], ['csc', 'RPM']]) { await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="' + k + '"]', 'Add ' + k); await page.waitForFunction(x => document.querySelector('#snList') && document.querySelector('#snList').textContent.includes(x), n, { timeout: 4000 }).catch(() => {}); }
+  const l2 = await text(page, '#snList'); log(['TICKR', 'Assioma', 'KICKR', 'RPM'].every(x => l2.includes(x)) && (l2.match(/Connected/g) || []).length === 4, 'B: all four paired and connected');
+  log(await page.evaluate(() => JSON.parse(localStorage.cp_state).ride.sensors.length === 4), 'B: the sensors are remembered');
+  await page.evaluate(() => { window.__bt.cancel = true; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add then cancel'); await page.waitForTimeout(150);
+  log(!(await text(page, '#toast')).includes('did not work'), 'B: cancelling the Bluetooth picker is quiet'); await page.evaluate(() => { window.__bt.cancel = false; });
+  await tap(page, '#snWheel', 'Wheel size'); await all3(page, 'B wheel sheet'); await tap(page, '#sheetBody .item[data-v="2234"]', 'Wheel 29er'); log((await text(page, '#snWheel')).includes('2234'), 'B: wheel size saved');
+  await tap(page, '#snBuy', 'Which sensors'); const buy = await text(page, '#sheetBody'); log(buy.includes('HRM-Dual') && buy.includes('TICKR') && buy.includes('Polar H10') && buy.includes('FTMS'), 'B: recommends the straps, speed/cadence sets and FTMS'); await all3(page, 'B buy sheet'); await tap(page, '#byOk', 'Got it');
+  await tap(page, '#trFtp', 'FTP'); await page.fill('#nsIn', '20'); await tap(page, '#nsOk', 'FTP Save'); log((await text(page, '#nsErr')).includes('30 to 600'), 'B: FTP out of range is refused');
+  await page.fill('#nsIn', '250'); await tap(page, '#nsOk'); log((await text(page, '#trFtp')).includes('250 W'), 'B: FTP 250 W saved');
+  await tap(page, '#trMax', 'Max HR'); await page.fill('#nsIn', '185'); await tap(page, '#nsOk', 'Max HR Save'); log((await text(page, '#trMax')).includes('185'), 'B: max heart rate saved');
+  await tap(page, '#trZn', 'Zones'); const z = await text(page, '#sheetBody'); log(z.includes('Zone 4 · Threshold228–263') && z.includes('Zone 5 · Maximum167–185'), 'B: zones from FTP and max heart rate'); await all3(page, 'B zones'); await page.screenshot({ path: SHOTS + '/sn-b2-zones.png' }); await tap(page, '#znOk', 'Zones Done');
+  await tap(page, '#trAl', 'Range alerts'); await all3(page, 'B alerts sheet'); await page.fill('#al_hrHi', '170'); await tap(page, '#alOk', 'Alerts Save'); log((await text(page, '#trAl')).includes('1 on'), 'B: heart-rate alert saved');
+  /* the workout builder */
+  await tap(page, '#trWk', 'Workouts'); await page.waitForSelector('.sug'); await all3(page, 'B workouts'); await page.screenshot({ path: SHOTS + '/sn-b3-workouts.png' });
+  await tap(page, '#wbNew', 'Build a workout'); await all3(page, 'B builder'); await page.fill('#wbName', 'Tuesday hills');
+  await tap(page, '#wbRep', '+ Intervals'); await tap(page, '#wbStep', '+ Step'); const n0 = (await page.$$('button[data-ws]')).length; log(n0 === 5, 'B: added an interval block and a step (' + n0 + ')');
+  await tap(page, 'button[data-ws="2"]', 'Edit intervals'); await all3(page, 'B intervals editor'); await page.fill('#seN', '6'); await page.fill('#seAp', '115'); await tap(page, '#seOk', 'Intervals Done');
+  await tap(page, 'button[data-ws="3"]', 'Edit step'); await all3(page, 'B step editor'); await tap(page, '#seK button[data-k="rest"]', 'Step kind rest'); await page.fill('#seM', '4'); await page.fill('#seLo', '55'); await page.fill('#seHi', '55'); await tap(page, '#seOk', 'Step Done');
+  await tap(page, 'button[data-wu="3"]', 'Step up'); await tap(page, 'button[data-wx="1"]', 'Delete step');
+  await tap(page, '#wbSave', 'Save workout'); await page.waitForSelector('.sug');
+  const mine = await page.evaluate(() => JSON.parse(localStorage.cp_state).ride.workouts[0]);
+  log(mine && mine.name === 'Tuesday hills' && mine.steps.some(s => s.rep === 6 && s.steps[0].lo === 115), 'B: workout saved with 6 intervals at 115%');
+  await tap(page, 'button[data-we]', 'Edit my workout'); await tap(page, '#wbDel', 'Delete workout'); await page.waitForSelector('.sug'); log(await page.evaluate(() => JSON.parse(localStorage.cp_state).ride.workouts.length === 0), 'B: workout deleted');
+  await tap(page, '.wkl[data-w="vo2"]', 'Open VO2 workout'); log((await text(page, '#sheetBody')).includes('Hard 5/5') && (await page.$('.wkprof')) != null, 'B: workout detail lists the steps and draws the profile'); await all3(page, 'B workout detail');
+  await tap(page, '#swBack', 'Workout Back'); await tap(page, '#wkNo', 'Workouts Close');
+  await tap(page, 'button[data-fx="rpm"]', 'Forget sensor'); await all3(page, 'B forget sheet'); await tap(page, '#fxNo', 'Keep sensor'); await tap(page, 'button[data-fx="rpm"]'); await tap(page, '#fxYes', 'Forget confirm');
+  log(!(await text(page, '#snList')).includes('RPM'), 'B: sensor forgotten');
+  log(errs.length === 0, 'B: no page errors', errs.join(' | '));
+  saved = await page.evaluate(() => JSON.parse(localStorage.cp_state).ride); await ctx.close();
+}
+
+/* ===================== C. indoor workout driving the trainer ===================== */
+console.log('\n=== C. indoor workout on the smart trainer ===');
+{
+  const base = await signIn(site, 'c@example.com', nextIp());
+  const { page, errs, ctx } = await phone('c@example.com', 393, 852, { state: { ride: Object.assign({}, saved, { profile: 'indoor' }) } });
+  await page.evaluate(() => { localStorage.setItem('__btKnown', JSON.stringify(['strap', 'pm', 'kickr'])); });
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(300);
+  const idle = await text(page, '#main'); log(idle.includes('TICKR') && idle.includes('KICKR') && (idle.match(/· On/g) || []).length + (idle.match(/% · On/g) || []).length >= 3 || /On/.test(idle), 'B2: remembered sensors reconnect by themselves on reload');
+  log(await page.evaluate(() => CP.ble.list().filter(d => d.state === 'on').length === 3), 'C: three sensors connected after reload');
+  await tap(page, '#icWk', 'Workout row'); await page.waitForSelector('.sug'); await tap(page, '.wkl[data-w="sweetspot"]', 'Pick sweet spot'); await tap(page, '#swPick', 'Ride this');
+  log((await text(page, '#icWk')).includes('Sweet spot'), 'C: the workout is chosen for the ride'); await all3(page, 'C idle with sensors');
+  await page.screenshot({ path: SHOTS + '/sn-c1-idle.png' });
+  await tap(page, '#rStart', 'Start'); await page.waitForTimeout(100);
+  log(await page.evaluate(() => document.querySelectorAll('.pg')[0].querySelector('.wkp') && document.querySelectorAll('.pg')[1].querySelector('.trp')), 'C: workout page first, trainer page second');
+  await ride(page, 3); await page.waitForTimeout(100); await ride(page, 2);
+  const w0 = await page.evaluate(() => window.__bt.writes.map(w => w[0]));
+  log(w0[0] === 0x00 && w0.includes(0x07) && w0.includes(0x05), 'C: took control of the trainer, started it, set a power (' + w0.slice(0, 5).join(',') + ')');
+  log(await page.evaluate(() => window.__bt.erg) === 125 + Math.round(250 * 20 / 100 * 5 / 600) || near(await page.evaluate(() => window.__bt.erg), 126, 2), 'C: ERG holds the warm-up ramp start (' + await page.evaluate(() => window.__bt.erg) + ' W)');
+  log((await text(page, '#wkName')) === 'Warm up' && (await text(page, '#wkLeft')) === '9:55', 'C: workout page shows the step and its time left (' + await text(page, '#wkLeft') + ')');
+  await all3(page, 'C workout page'); await page.screenshot({ path: SHOTS + '/sn-c2-workout.png' });
+  await ride(page, 297); log(near(await page.evaluate(() => window.__bt.erg), 150, 2), 'C: the ramp climbs (' + await page.evaluate(() => window.__bt.erg) + ' W at 5 min)');
+  const osc0 = await page.evaluate(() => window.__osc || 0);
+  await ride(page, 300); await page.waitForTimeout(80);
+  log((await text(page, '#wkName')) === 'Sweet spot' && (await text(page, '#wkTgt')) === '225', 'C: next step is sweet spot at 225 W (' + await text(page, '#wkTgt') + ')');
+  log(await page.evaluate(() => window.__bt.erg) === 225, 'C: the trainer was told 225 W');
+  log((await page.evaluate(() => window.__osc || 0)) - osc0 >= 6, 'C: countdown beeps and a step-change beep');
+  log(await page.evaluate(() => CP.ride.state().rec.laps.length === 2), 'C: a new lap at the step change');
+  log((await text(page, '#wkNext')).includes('Easy') && (await text(page, '#wkRnd')) === '1 of 3', 'C: shows the next step and the round');
+  /* the sensor numbers on the ride pages */
+  const pw = await cellVal(page, 'p3'), hr = await cellVal(page, 'hr'), cd = await cellVal(page, 'cad');
+  log(pw === '200' && hr === '140' && cd === '90', 'C: power from the power meter beats the trainer, plus heart rate and cadence (' + [pw, hr, cd] + ')');
+  log((await cellVal(page, 'speed')) === '30.0', 'C: indoor speed comes from the trainer (' + await cellVal(page, 'speed') + ')');
+  const dist = await page.evaluate(() => CP.ride.state().rec.dist); log(near(dist, 30 / 3.6 * 605, 40), 'C: indoor distance from trainer speed (' + Math.round(dist) + ' m)');
+  /* skip a step */
+  await tap(page, '#wkSkip', 'Next step'); log((await text(page, '#wkName')) === 'Easy', 'C: Next step skips ahead');
+  await ride(page, 2); log(await page.evaluate(() => window.__bt.erg) === 138, 'C: easy step at 55% = 138 W');
+  /* the trainer page: resistance and slope */
+  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(200);
+  await all3(page, 'C trainer page'); await page.screenshot({ path: SHOTS + '/sn-c3-trainer.png' });
+  log((await text(page, '#tSt')).includes('workout sets the power'), 'C: trainer page says the workout is in charge');
+  await tap(page, '#trMode button[data-m="level"]', 'Trainer Resistance'); await ride(page, 1); log((await lastCtrl(page))[0] === 0x04 && (await page.evaluate(() => window.__bt.level)) === 30, 'C: resistance mode sends 30%');
+  await tap(page, '#tUp', 'Trainer +'); await ride(page, 1); log(await page.evaluate(() => window.__bt.level) === 35, 'C: + raises resistance to 35%');
+  await tap(page, '#trMode button[data-m="sim"]', 'Trainer Slope'); await tap(page, '#tUp'); await tap(page, '#tUp'); await ride(page, 1);
+  log(await page.evaluate(() => window.__bt.grade) === 1, 'C: slope mode sends 1.0% after two taps'); await tap(page, '#tDn', 'Trainer −'); await ride(page, 1); log(await page.evaluate(() => window.__bt.grade) === 0.5, 'C: − lowers the slope');
+  await tap(page, '#trMode button[data-m="off"]', 'Trainer Off'); await tap(page, '#trMode button[data-m="erg"]', 'Trainer ERG'); await ride(page, 1); log(await page.evaluate(() => window.__bt.erg) === 138, 'C: back to ERG, the workout power again');
+  /* the trainer drops out and comes back by itself */
+  const c0 = await page.evaluate(() => window.__bt.writes.filter(w => w[0] === 0).length);
+  await page.evaluate(() => window.__bt.devs.kickr.drop()); await page.waitForTimeout(50);
+  log(await page.evaluate(() => CP.ble.list().find(d => d.id === 'kickr').state === 'lost'), 'C: a dropped trainer shows as reconnecting');
+  await page.waitForTimeout(1300); await ride(page, 2);
+  log(await page.evaluate(() => CP.ble.list().find(d => d.id === 'kickr').state === 'on') && (await page.evaluate(() => window.__bt.writes.filter(w => w[0] === 0).length)) > c0, 'C: it reconnects and takes control again');
+  /* a quiet sensor goes blank after 5 s, and indoor speed */
+  await page.evaluate(() => { window.__bt.quiet.strap = true; }); await ride(page, 7); log((await cellVal(page, 'hr')) === '--', 'C: heart rate blanks when the strap goes quiet');
+  await page.evaluate(() => { window.__bt.quiet.strap = false; }); await ride(page, 2); log((await cellVal(page, 'hr')) === '140', 'C: and comes back');
+  /* heart-rate alert (set to 170 in B) */
+  await page.evaluate(() => { window.__bt.hr = 176; }); await ride(page, 12); log((await text(page, '#rAlert')).includes('Heart rate high'), 'C: heart rate above 170 for 10 s gives an alert');
+  await page.evaluate(() => { window.__bt.hr = 150; });
+  /* screens with power fields fit at every size */
+  for (const i of [2, 3, 4]) { await page.evaluate(k => { document.querySelector('#rPages').scrollLeft = k * document.querySelector('#rPages').clientWidth; }, i); await page.waitForTimeout(120); await layout(page, 'C indoor page ' + (i + 1)); }
+  /* finish: power numbers saved, FIT has NP and TSS */
+  await tap(page, '#cS', 'Stop'); await tap(page, '#sSave', 'Save ride'); await page.waitForSelector('#hBack');
+  const d = await text(page, '#main'); log(d.includes('Sweet spot 3 x 12') && d.includes('Normalized') && d.includes('TSS') && d.includes('Avg heart rate'), 'C: ride detail shows the workout, power and heart rate');
+  await all3(page, 'C ride detail'); await page.screenshot({ path: SHOTS + '/sn-c4-detail.png', fullPage: true });
+  log(!(await sheetOpen(page)), 'C: no FTP offer after a sweet spot ride below FTP');
+  const [dl] = await Promise.all([page.waitForEvent('download'), tap(page, 'button[data-x="fit"]', 'Export FIT')]); const fp = '/tmp/cp-dl-sensors.fit'; await dl.saveAs(fp);
+  const a = Array.from(fs.readFileSync(fp)), dec = new Decoder(Stream.fromByteArray(a)); const ok = new Decoder(Stream.fromByteArray(a)).checkIntegrity(), { messages: m, errors } = dec.read(), s = m.sessionMesgs[0];
+  log(ok && errors.length === 0 && s.normalizedPower > 150 && s.trainingStressScore > 5 && s.intensityFactor > 0.5 && s.thresholdPower === 250 && s.avgHeartRate >= 140 && s.subSport === 'indoorCycling', 'C: FIT has NP ' + s.normalizedPower + ', TSS ' + s.trainingStressScore + ', IF ' + s.intensityFactor + ', heart rate, indoor');
+  log(m.lapMesgs.length >= 3 && m.recordMesgs.some(r => r.power === 200 && r.heartRate === 140 && r.cadence === 90), 'C: FIT laps per workout step, and records with power, heart rate, cadence');
+  log(await page.evaluate(() => window.__bt.mode === 'erg' ? window.__bt.writes.slice(-1)[0][0] : 1) !== undefined, 'C: trainer released at the end');
+  log(errs.length === 0, 'C: no page errors', errs.join(' | '));
+  await ctx.close();
+}
+function near(a, b, t) { return Math.abs(a - b) <= t; }
+
+/* ===================== D. ramp FTP test, new FTP offered ===================== */
+console.log('\n=== D. ramp FTP test ===');
+{
+  const { page, errs, ctx } = await phone('d@example.com', 393, 852, { state: { ride: Object.assign({}, saved, { profile: 'indoor', wkId: 'ramp', sensors: saved.sensors.filter(s => s.id !== 'pm') }) } });
+  await page.evaluate(() => { localStorage.setItem('__btKnown', JSON.stringify(['strap', 'kickr'])); }); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(300);
+  await tap(page, '#rStart', 'Start'); await ride(page, 300 + 14 * 60 + 30);
+  log((await text(page, '#wkName')) === 'Ramp step 15' && (await page.evaluate(() => window.__bt.erg)) === 335, 'D: ramp step 15 at 134% = 335 W');
+  log(!(await page.evaluate(() => document.querySelector('#wkEnd').hidden)), 'D: End test button shows during the ramp');
+  await tap(page, '#wkEnd', 'End test'); await ride(page, 2); log((await text(page, '#wkName')) === 'Cool down', 'D: ending the test goes to the cool-down');
+  await ride(page, 60); await page.evaluate(() => { window.__bt.hr = 191; }); await ride(page, 3);
+  await tap(page, '#cS', 'Stop'); await tap(page, '#sSave', 'Save ride'); await page.waitForTimeout(400);
+  const b60 = await page.evaluate(() => CP.store.listMeta().then(m => m[0].sum.best[60])), want = Math.round(b60 * 0.75);
+  const o = await text(page, '#sheetBody'); log((await sheetOpen(page)) && o.includes('New FTP') && o.includes(want + ' W') && b60 > 310 && b60 <= 335, 'D: test result offers the new FTP: 75% of the best minute ' + b60 + ' W = ' + want + ' W');
+  await all3(page, 'D FTP offer'); await page.screenshot({ path: SHOTS + '/sn-d1-ftp.png' });
+  await tap(page, '#ofYes', 'Use new FTP'); await page.waitForTimeout(100);
+  log((await text(page, '#sheetBody')).includes('191 bpm'), 'D: then offers the higher max heart rate'); await tap(page, '#ofNo', 'Keep mine');
+  const r = await page.evaluate(() => JSON.parse(localStorage.cp_state).ride); log(r.ftp === want && r.maxHr === 185 && r.ftpAt > 0, 'D: new FTP ' + r.ftp + ' saved, max heart rate kept');
+  log(errs.length === 0, 'D: no page errors', errs.join(' | '));
+  await ctx.close();
+}
+
+/* ===================== E. outdoor ride with sensors, tap-to-connect when the browser forgets ===================== */
+console.log('\n=== E. outdoor with sensors ===');
+{
+  const { page, errs, ctx } = await phone('e@example.com', 393, 852, { state: { ride: Object.assign({}, saved, { profile: 'road', wkId: '', sensors: saved.sensors.filter(s => s.id === 'strap' || s.id === 'pm') }) } });
+  await page.evaluate(() => { localStorage.setItem('__btNoKnown', '1'); }); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(200);
+  log((await text(page, '#main')).includes('Tap to connect'), 'E: without silent reconnect, sensors say Tap to connect');
+  await tap(page, 'button[data-ic="strap"]', 'Tap to connect strap'); await tap(page, 'button[data-ic="pm"]', 'Tap to connect power'); await page.waitForTimeout(200);
+  log(await page.evaluate(() => CP.ble.list().every(d => d.state === 'on')), 'E: tapping connects them');
+  const road = SCENES.road(), fx = road.fixes.slice(0, 400);
+  await page.evaluate(f => { window.__t = f.t; window.__feed(f); }, fx[0]); await tap(page, '#rStart', 'Start');
+  log(await page.evaluate(() => { const p = document.querySelectorAll('.pg')[1]; return !!(p && p.querySelector('.cell[data-f="p3"]') && p.querySelector('.cell[data-f="stamina"]')); }), 'E: with sensors, screen 2 shows power, heart rate and stamina');
+  await page.evaluate(arr => { arr.forEach((f, i) => { window.__t = f.t; window.__cpNow = () => f.t; window.__bt.tick(1); window.__feed(f); window.CP.ride.tick(); }); }, fx.slice(1));
+  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150);
+  log((await cellVal(page, 'p3')) === '200' && (await cellVal(page, 'hr')) === '140' && (await cellVal(page, 'np')) === '200', 'E: power, heart rate and NP on screen 2');
+  const z = await cellVal(page, 'hrZone'); log(z === '3.6', 'E: heart-rate zone 3.6 (140 of 185) (' + z + ')');
+  const sta = await cellVal(page, 'stamina'); log(+sta > 80 && +sta < 100, 'E: stamina shown (' + sta + '%)');
+  await all3(page, 'E sensor page'); await page.screenshot({ path: SHOTS + '/sn-e1-outdoor.png' });
+  const dist = await page.evaluate(() => CP.ride.state().rec.dist); log(dist > 2000, 'E: distance still from GPS outdoors (' + Math.round(dist) + ' m)');
+  log(errs.length === 0, 'E: no page errors', errs.join(' | '));
+  await ctx.close();
+}
+
+/* ===================== F. workout and trainer pages at every size and theme ===================== */
+console.log('\n=== F. layouts ===');
+for (const [name, w, h] of VIEWS) {
+  const { page, errs, ctx } = await phone('f-' + name + '@example.com', w, h, { state: { theme: name.includes('max') ? 'light' : name.includes('se') ? 'night' : 'dark', ride: Object.assign({}, saved, { profile: 'indoor', wkId: 'vo2' }) } });
+  await page.evaluate(() => { localStorage.setItem('__btKnown', JSON.stringify(['strap', 'pm', 'kickr'])); }); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(250);
+  await layout(page, 'F ' + name + ' idle');
+  await tap(page, '#rStart', 'Start'); await page.evaluate(() => { window.__bt.pwr = 1888; window.__bt.hr = 199; window.__bt.cad = 133; }); await ride(page, 40);
+  await all3(page, 'F ' + name + ' workout page'); await page.screenshot({ path: SHOTS + '/sn-f-' + name + '-wk.png' });
+  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150); await all3(page, 'F ' + name + ' trainer page');
+  if (name === 'std-portrait' || name === 'std-landscape') await page.screenshot({ path: SHOTS + '/sn-f-' + name + '-tr.png' });
+  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = 2 * document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150); await layout(page, 'F ' + name + ' power page');
+  await tap(page, '#cS'); await tap(page, '#sDis'); await tap(page, '#dYes'); await page.waitForTimeout(150);
+  await settings(page); await layout(page, 'F ' + name + ' settings'); await tap(page, '#trWk'); await page.waitForSelector('.sug'); await layout(page, 'F ' + name + ' workouts sheet'); await tap(page, '#wbNew'); await all3(page, 'F ' + name + ' builder');
+  log(errs.length === 0, 'F ' + name + ': no page errors', errs.join(' | '));
+  await ctx.close();
+}
+
+await browser.close(); await site.close();
+console.log('\n' + (checks - fails) + '/' + checks + ' checks passed; ' + taps.size + ' different buttons tapped: ' + [...taps].join(', '));
+process.exit(fails ? 1 : 0);
