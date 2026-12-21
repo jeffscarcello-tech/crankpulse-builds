@@ -17,6 +17,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 21 2026, cp-20261221f (v0.7.3), loader c6: Help & FAQ page (searchable answers, ? on each tab, buttons to each screen). On test and live.
 - Dec 21 2026, cp-20261221g (v0.7.4): easier swipes between ride screens, map follows you (✋ to move it). Test site.
 - Dec 21 2026, cp-20261221h (v0.7.5): pop-ups scroll smoothly and have a ✕ that keeps changes. Test site.
+- Dec 21 2026, cp-20261221i (v0.8), loader c7: profile with a cartoon look (no photos) and rider details (birth year, gender, weight, experience, heart rates, FTP, bike) for calories, heart-rate load, zones and goals; teammates see the look. Test site.
 - Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works
@@ -40,7 +41,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 ## Tests
 - `node source/tests/server.test.mjs` (Node 22; uses `node:sqlite` as a D1 stand-in).
 - `node source/tests/recorder.test.mjs`, `export.test.mjs`, `sensors.test.mjs`, `goals.test.mjs`, `segments.test.mjs`, `nav.test.mjs`, `safety.test.mjs` (export and sensors need `/tmp/fittest` with `@garmin/fitsdk` and `@xmldom/xmldom`).
-- `NODE_PATH=$(npm root -g) node source/tests/browser/ride.test.mjs`, `sensors.test.mjs`, `riders.test.mjs`, `teams.test.mjs`, `nav.test.mjs`, `roads.test.mjs`, `strava.test.mjs`, `step9.test.mjs`, `buttons.test.mjs`, `tour.mjs` (every screen, sizes, themes, notch; screenshots in /tmp/cp-shots/tour), `a11y.mjs` (tap size, names, contrast) and `logoshot.mjs` (fake GPS, a fake Bluetooth radio, several phones).
+- `NODE_PATH=$(npm root -g) node source/tests/browser/ride.test.mjs`, `sensors.test.mjs`, `riders.test.mjs`, `teams.test.mjs`, `nav.test.mjs`, `roads.test.mjs`, `strava.test.mjs`, `step9.test.mjs`, `buttons.test.mjs`, `help.test.mjs`, `swipe.test.mjs`, `sheet.test.mjs`, `profile.test.mjs`, `a11y.mjs`, `tour.mjs` (every screen, sizes, themes, notch; screenshots in /tmp/cp-shots/tour), `a11y.mjs` (tap size, names, contrast) and `logoshot.mjs` (fake GPS, a fake Bluetooth radio, several phones).
 - `NODE_PATH=$(npm root -g) node source/tests/browser/app.test.mjs` (Playwright; needs a second build at `/tmp/cp-dist2`: `CP_OUT=/tmp/cp-dist2 CP_BUILD=cp-test-b CP_LABEL=0.2test node source/build.mjs`).
 
 ## Release steps

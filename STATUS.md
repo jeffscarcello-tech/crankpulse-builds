@@ -6,19 +6,19 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221h (v0.7.5)** pushed Dec 21, installed (health checked) | **c6** (SHA-256 eb00e112…) uploaded Dec 21, bindings kept, no cron | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221i (v0.8, profile and look)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
 | Live | https://crankpulse.shotpulse.app | **cp-20261221f (v0.7.3, Help & FAQ)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c6** (same SHA-256 eb00e112… as test), no workers.dev address | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
-- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c6), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221h, v0.7.5). `live/`: the live build (same cp-20261221f, v0.7.3).
+- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221i, v0.8). `live/`: the live build (same cp-20261221f, v0.7.3).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.7.6 for fixes, 0.8 for new features. Loader: c7 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.8.1 for fixes, 0.9 for new features. Loader: c8 next (live still runs c6; it needs c7 with v0.8). Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -114,7 +114,14 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - v0.7.4 swipes: the ride screen turns pages from its own touch handling (`swipe()` in js/ride.js): a fifth of the screen or a quick flick, anywhere, also over the map. The map on the ride screen starts with one-finger dragging off (`CP.map.create(el, { drag: false })`), follows you, and has a ✋ button to move it; ◎ or changing screens turns ✋ off. Help answer added. Test `tests/browser/swipe.test.mjs` 84/84 with real touch input (CDP), 3 sizes.
 - v0.7.5 pop-ups: `#sheetBox` holds a fixed ✕ (`#shX`) and `#sheetBody`, which scrolls on its own (overscroll contained, fits 88dvh). ✕ (`sheetX` in js/app.js) presses Keep riding on the Stop sheet, Save when a box changed (or the sheet has no boxes), else Done/Close/OK, else closes; never Create/Send/Cancel. The crash countdown (`.crs`) or any sheet with `data-nox` shows no ✕. Test `tests/browser/sheet.test.mjs` 39/39.
 - Full regression green on v0.7.5 (tour 2703, a11y 0 problems, button audit 244 ids all tested). Not tried on a real phone.
-- Next asked by Jeff: Profile with avatar (Ding Squad style, read only from dingsquad/src/avatar.js) plus birth year, sex (optional), resting HR, experience, bike type and weight for calories, heart-rate load, zones and goals. Plan sent; waiting for his yes and on photos (suggested: no photos, cartoon or letter only).
+
+## v0.8 profile and look (Dec 21 2026, test site only; live waits for Jeff's yes)
+- Jeff: "Yes build the profile with no photos", then "Use the term Gender instead of Sex" (screen words only; the stored field is still `sex`: f / m / x).
+- `js/avatar.js`: cartoon avatar copied from Ding Squad (read only) with a bike helmet and jersey added; `CP.avatar.fix` checks every value against its lists before drawing. No photos anywhere.
+- `js/profile.js`: Settings, Profile and look (also Manage rider, Profile and look, for each rider on the phone). Name, birth year, gender, weight, riding experience, resting and max heart rate, FTP, main bike and bike weight. Max HR = 208 - 0.7 x age until set by hand; FTP = experience x weight guess (kids under 14 at most 2 W/kg, 60+ x0.85) until set by hand or a test; bike weight defaults by bike type. The look maker has Random, Just my letter, Save, and the ✕ saves.
+- Calories (js/recorder.js): power meter first; else heart rate (Keytel, needs age 16+, weight, HR 90+); else speed plus climbing with rider + bike weight; e-bike x0.65. Training load without power uses heart-rate reserve when resting HR is set. Weekly challenges start smaller for kids and new riders (`CP.profile.lvl`).
+- Teammates get only the name and the look. Loader c7 cleans the look (small numbers and short lower-case names only) and adds it to members, board, feed, comments, challenges, segments and group-ride positions.
+- Tests: new `tests/browser/profile.test.mjs` 203/203 (every field, worked-out numbers, look maker, kid rider, two phones with teams and the group map, server cleaning a bad look, 6 sizes, 3 themes). Full regression green: tour 2849 (39 screens), teams 333, nav 477, ride 378, app 251, sensors 217, strava 233, riders 192, help 123, a11y 0 problems, button audit 264 ids all tested, node suites all pass (server 41 with c7, recorder 17). Real test site: health cp-20261221i 0.8 c7, page loads at 393 and 1280 px with no errors. Not tried on a real phone.
 
 ## Live site (Dec 21 2026, after Jeff's yes)
 - Address https://crankpulse.shotpulse.app (a Worker custom domain on the shotpulse.app zone; ShotPulse's own records and Workers unchanged).
