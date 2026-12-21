@@ -15,6 +15,8 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 21 2026, cp-20261221c (v0.7), loader c6: logo in the top bar, Strava upload (connect, send on save, waiting rides, History status), TrainingPeaks application draft (step 8).
 - Dec 21 2026, cp-20261221e (v0.7.2), loader c6: step 9 full test pass (3-rider trophy race, phone change, every screen, every button, tap size and contrast); fixes for a map error, toast blocking taps, night contrast, 44 pt ride buttons.
 - Dec 21 2026, cp-20261221f (v0.7.3), loader c6: Help & FAQ page (searchable answers, ? on each tab, buttons to each screen). On test and live.
+- Dec 21 2026, cp-20261221g (v0.7.4): easier swipes between ride screens, map follows you (✋ to move it). Test site.
+- Dec 21 2026, cp-20261221h (v0.7.5): pop-ups scroll smoothly and have a ✕ that keeps changes. Test site.
 - Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works
