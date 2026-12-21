@@ -51,7 +51,7 @@ function render(){
   CP.history.cleanup();
   if(CP.ride.active()){CP.ride.mount(app);return}
   CP.ride.unmount();if(view!=='ride')CP.ride.leave();
-  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():view==='help'?CP.help.html():CP.ride.idleHtml();
+  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():view==='help'?CP.help.html():view==='profile'?CP.profile.html():CP.ride.idleHtml();
   app.innerHTML='<div class="top"><img class="tlogo" src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1>'+(view==='help'?'':'<button class="thelp" id="tHelp" aria-label="Help">?</button>')+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
    '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride'||view==='routes')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="progress" aria-current="'+(view==='progress')+'">'+ICON.prog+'Progress</button><button class="tab" data-v="teams" aria-current="'+(view==='teams')+'">'+ICON.team+'Teams</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
   [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);view=b.dataset.v;render()}});
@@ -62,6 +62,7 @@ function render(){
   if(view==='teams')CP.teams.mount($('#tmBody'));
   if(view==='routes')CP.routes.mount($('#rtBody'));else CP.routes.cleanup();
   if(view==='help')CP.help.mount();
+  if(view==='profile')CP.profile.mount();
   if($('#tHelp'))$('#tHelp').onclick=function(){CP.help.open(view)};
   CP.riders.bindChip();
   [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
@@ -104,7 +105,9 @@ function bindSignIn(){
 }
 function settingsHtml(){
   var u=st.user||{};
+  var me=CP.riders.get(CP.riders.cur());
   return '<div class="card"><h2>Rider</h2><div class="list">'+
+    '<button class="item pfi" id="sProf">'+CP.avatar.av(CP.riders.name(me),me&&me.c,CP.riders.lookOf(me))+'<span class="l"><b>Profile and look</b><small>Your avatar, age, heart rate and bike, for better calories and goals</small></span><span class="r">›</span></button>'+
     '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
     '<div class="item"><span class="l"><b>Email</b></span><span class="r">'+esc(u.email)+'</span></div>'+
     '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
@@ -124,6 +127,7 @@ function settingsHtml(){
    '<button class="btn bad" id="sOut">Sign out</button>';
 }
 function bindSettings(){
+  $('#sProf').onclick=function(){CP.profile.open(CP.riders.cur(),'settings')};
   $('#sName').onclick=function(){sheet('<h3>Your name</h3><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
     $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}};
   [].forEach.call(document.querySelectorAll('#themeSeg button'),function(b){b.onclick=function(){st.theme=b.dataset.t;save();applyTheme();render()}});

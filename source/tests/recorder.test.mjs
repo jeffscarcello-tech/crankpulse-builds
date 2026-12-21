@@ -76,8 +76,24 @@ t('a GPS jump of 5 km is rejected; after 5 fixes in a row at the new place it is
   for (let i = 50; i < 60; i++) r2.fix({ ...s.fixes[i], lat: s.fixes[i].lat + 0.045 }); assert.ok(r2.dist < 50 * 7.8 + 200, 'a far-away stretch did not add 5 km'); assert.equal(r2.rejects < 5, true);
 });
 t('calories: about 4 MET at slow speed and 12 MET at 28 km/h for a 75 kg rider (estimate)', () => {
-  const s = SCENES.road(), r = replay(s); near(r.kcal, 12 * 75 * 0.5, 40, 'half an hour at 28 km/h');
+  const s = SCENES.road(), r = replay(s), up = 0.5 * 75 * 9.81 * r.asc / (0.24 * 4184);
+  near(r.kcal, 12 * 75 * 0.5 + up, 40, 'half an hour at 28 km/h, plus half the work of lifting the rider up ' + Math.round(r.asc) + ' m');
+  const rb = replay(SCENES.road(), { bikeKg: 10 }); near(rb.kcal - r.kcal, 0.5 * 10 * 9.81 * r.asc / (0.24 * 4184), 3, 'the bike adds its share of the climbing');
+  const re = replay(SCENES.road(), { ebike: true }); near(re.kcal, r.kcal * 0.65, 5, 'an e-bike counts about two thirds');
   assert.equal(CP.met(14), 4.0); assert.equal(CP.met(28), 12.0); const r2 = replay(SCENES.road(), { weightKg: 50 }); assert.ok(r2.kcal < r.kcal * 0.7);
+});
+t('heart-rate calories (Keytel) replace the speed estimate for adults with a strap and no power meter', () => {
+  const s = SCENES.road(), run = o => { const r = new CP.Recorder(Object.assign({ weightKg: 80 }, o)); r.fix({ ...s.fixes[0], t: s.t0 - 1000 }); r.start(s.t0); let k = s.t0; s.fixes.forEach(f => { r.fix(f); while (k <= f.t) { r.sensor({ hr: 150 }); r.second(k); k += 1000; } }); r.stop(s.tEnd); return r; };
+  const a = run({ age: 45, sex: 'm' }), mins = a.timer / 60000, want = (-55.0969 + 0.6309 * 150 + 0.1988 * 80 + 0.2017 * 45) / 4.184 * mins;
+  near(a.kcal, want, want * 0.06, 'man, 45, 80 kg at 150 bpm for ' + Math.round(mins) + ' min');
+  const f = run({ age: 45, sex: 'f' }), x = run({ age: 45, sex: '' }); assert.ok(f.kcal < a.kcal, 'the formula for women gives less'); near(x.kcal, (a.kcal + f.kcal) / 2, a.kcal * 0.03, 'rather not say: the middle');
+  const kid = run({ age: 11 }), noAge = run({}); assert.ok(Math.abs(kid.kcal - noAge.kcal) < 1, 'under 16 or no age: the speed estimate is used');
+});
+t('heart-rate load uses the resting heart rate (heart-rate reserve) when it is known', () => {
+  const r1 = new CP.Recorder({ maxHr: 190 }), r2 = new CP.Recorder({ maxHr: 190, restHr: 50 });
+  [r1, r2].forEach(r => { r.start(0); for (let s = 1000; s <= 3600000; s += 1000) { r.sensor({ hr: 120 }); r.second(s); } });
+  const l1 = r1.st.load, l2 = r2.st.load; assert.ok(l2 < l1 * 0.75, 'an easy hour at 120 bpm counts less once resting 50 is known (' + Math.round(l1) + ' then ' + Math.round(l2) + ')');
+  near(l2, 100 * Math.pow((120 - 50) / (0.86 * 140), 2), 2, 'load = 100 x (effort against threshold) squared per hour');
 });
 t('get(): live values are right mid-ride and the timer keeps running between fixes', () => {
   const s = SCENES.road(), r = new CP.Recorder(); r.fix({ ...s.fixes[0], t: s.t0 - 1000 }); r.start(s.t0); s.fixes.slice(0, 120).forEach(f => r.fix(f));

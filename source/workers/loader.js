@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c6';
+const LOADER = 'c7';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -237,15 +237,28 @@ const shareTeam = (env, a, b) => env.DB.prepare('SELECT 1 AS x FROM members m1 J
 const xpOf = r => Math.round(10 * (r.n || 0) + (r.dist || 0) / 1000 + (r.asc || 0) / 10 + 20 * (r.wk || 0) + 50 * (r.ft || 0));
 const levelOf = xp => { let l = 1; while (50 * l * (l + 1) <= xp) l++; return l; };
 const OWN = "json_extract(m, '$.who') = 'me'";
+/* a rider's cartoon avatar, as the app stores it in their settings: only small numbers, short lower-case names and a yes/no
+   are passed on to teammates (the app checks every value against its own lists again before drawing it). No photos. */
+const LOOK_N = ['skin', 'hairColor', 'eyes', 'topColor', 'accColor', 'pants', 'num'], LOOK_S = ['body', 'hairStyle', 'glasses', 'height', 'top', 'bottom', 'acc'];
+function cleanLook(txt) {
+  if (!txt || typeof txt !== 'string' || txt.length > 800) return null;
+  let l; try { l = JSON.parse(txt); } catch (e) { return null; }
+  if (!l || typeof l !== 'object' || Array.isArray(l)) return null;
+  const o = {};
+  LOOK_N.forEach(k => { const v = l[k]; if (Number.isInteger(v) && v >= 0 && v <= 99) o[k] = v; });
+  LOOK_S.forEach(k => { const v = l[k]; if (typeof v === 'string' && /^[a-z]{1,12}$/.test(v)) o[k] = v; });
+  if (l.freckles === true) o.freckles = true;
+  return Object.keys(o).length ? o : null;
+}
 async function profiles(env, uids) {
   if (!uids.length) return {};
   const q = uids.map((_, i) => '?' + (i + 1)).join(',');
   const us = (await env.DB.prepare('SELECT id, name FROM users WHERE id IN (' + q + ')').bind(...uids).all()).results || [];
-  const cs = (await env.DB.prepare("SELECT uid, json_extract(d, '$.me.c') AS c FROM usettings WHERE uid IN (" + q + ')').bind(...uids).all()).results || [];
+  const cs = (await env.DB.prepare("SELECT uid, json_extract(d, '$.me.c') AS c, json_extract(d, '$.me.look') AS look FROM usettings WHERE uid IN (" + q + ')').bind(...uids).all()).results || [];
   const xs = (await env.DB.prepare("SELECT uid, COUNT(*) AS n, SUM(json_extract(m, '$.dist')) AS dist, SUM(json_extract(m, '$.asc')) AS asc, SUM(json_extract(m, '$.workout') IS NOT NULL) AS wk, SUM(json_extract(m, '$.workoutTest') IS NOT NULL) AS ft FROM rides WHERE uid IN (" + q + ') AND ' + OWN + ' GROUP BY uid').bind(...uids).all()).results || [];
   const out = {};
   us.forEach(u => { out[u.id] = { uid: u.id, name: u.name || 'Rider', c: null, xp: 0, level: 1 }; });
-  cs.forEach(c => { if (out[c.uid] && /^#[0-9a-fA-F]{6}$/.test(c.c || '')) out[c.uid].c = c.c; });
+  cs.forEach(c => { if (!out[c.uid]) return; if (/^#[0-9a-fA-F]{6}$/.test(c.c || '')) out[c.uid].c = c.c; const lk = cleanLook(c.look); if (lk) out[c.uid].look = lk; });
   xs.forEach(x => { if (out[x.uid]) { out[x.uid].xp = xpOf(x); out[x.uid].level = levelOf(out[x.uid].xp); } });
   return out;
 }
@@ -332,7 +345,7 @@ async function teams(request, env, rest) {
     if (M === 'GET') {
       const best = (await env.DB.prepare('SELECT e.uid, MIN(e.t) AS t, COUNT(*) AS n FROM efforts e JOIN members m ON m.uid = e.uid AND m.team = ?2 WHERE e.seg = ?1 GROUP BY e.uid ORDER BY t').bind(sg.id, sg.team).all()).results || [];
       const pr = await profiles(env, best.map(x => x.uid));
-      return json({ segment: { id: sg.id, team: sg.team, name: sg.name, by: sg.by, dist: sg.dist, pts: JSON.parse(sg.pts), created: sg.created }, board: best.map(x => ({ uid: x.uid, name: (pr[x.uid] || {}).name || 'Rider', c: (pr[x.uid] || {}).c, t: x.t, n: x.n })) });
+      return json({ segment: { id: sg.id, team: sg.team, name: sg.name, by: sg.by, dist: sg.dist, pts: JSON.parse(sg.pts), created: sg.created }, board: best.map(x => ({ uid: x.uid, name: (pr[x.uid] || {}).name || 'Rider', c: (pr[x.uid] || {}).c, look: (pr[x.uid] || {}).look, t: x.t, n: x.n })) });
     }
     if (M === 'DELETE') {
       const t = await env.DB.prepare('SELECT owner FROM teams WHERE id = ?1').bind(sg.team).first();
@@ -369,7 +382,7 @@ async function teams(request, env, rest) {
   if (sub === 'board' && M === 'GET') {
     const from = num('from', now - 7 * 86400000), to = num('to', now + 86400000), tz = Math.max(-900, Math.min(900, num('tz', 0)));
     const ms = await membersOf(env, tid), pr = await profiles(env, ms.map(m => m.uid)), t = await totals(env, tid, from, to), sk = await streaks(env, tid, tz, now);
-    return json({ from, to, rows: ms.map(m => Object.assign({ uid: m.uid, name: (pr[m.uid] || {}).name || 'Rider', c: (pr[m.uid] || {}).c, level: (pr[m.uid] || {}).level || 1, streak: sk[m.uid] || 0 }, t[m.uid] || { dist: 0, asc: 0, time: 0, rides: 0, long: 0 })) });
+    return json({ from, to, rows: ms.map(m => Object.assign({ uid: m.uid, name: (pr[m.uid] || {}).name || 'Rider', c: (pr[m.uid] || {}).c, look: (pr[m.uid] || {}).look, level: (pr[m.uid] || {}).level || 1, streak: sk[m.uid] || 0 }, t[m.uid] || { dist: 0, asc: 0, time: 0, rides: 0, long: 0 })) });
   }
   /* the activity feed: teammates' own rides (summaries only, never the GPS track), kudos and comments */
   if (sub === 'feed' && M === 'GET') {
@@ -380,10 +393,10 @@ async function teams(request, env, rest) {
       const m = JSON.parse(r.m);
       const k = (await env.DB.prepare('SELECT uid FROM kudos WHERE owner = ?1 AND ride = ?2').bind(r.uid, r.id).all()).results || [];
       const c = (await env.DB.prepare('SELECT id, uid, text, at FROM comments WHERE owner = ?1 AND ride = ?2 ORDER BY at').bind(r.uid, r.id).all()).results || [];
-      items.push({ owner: r.uid, id: r.id, at: r.at, name: (pr[r.uid] || {}).name || 'Rider', c: (pr[r.uid] || {}).c, ride: { name: cleanText(m.name, 60), profile: m.profile, dist: m.dist || 0, timer: m.timer || 0, asc: m.asc || 0, avgSpd: m.avgSpd || 0, indoor: !!m.indoor, workout: m.workout ? cleanText(m.workout, 40) : null }, kudos: k.length, mine: k.some(x => x.uid === u.id), comments: c });
+      items.push({ owner: r.uid, id: r.id, at: r.at, name: (pr[r.uid] || {}).name || 'Rider', c: (pr[r.uid] || {}).c, look: (pr[r.uid] || {}).look, ride: { name: cleanText(m.name, 60), profile: m.profile, dist: m.dist || 0, timer: m.timer || 0, asc: m.asc || 0, avgSpd: m.avgSpd || 0, indoor: !!m.indoor, workout: m.workout ? cleanText(m.workout, 40) : null }, kudos: k.length, mine: k.some(x => x.uid === u.id), comments: c });
     }
     const cu = [...new Set(items.flatMap(i => i.comments.map(c => c.uid)))].filter(x => !pr[x]), pc = Object.assign({}, pr, await profiles(env, cu));
-    items.forEach(i => i.comments.forEach(c => { c.name = (pc[c.uid] || {}).name || 'Rider'; c.mine = c.uid === u.id; c.canDelete = c.uid === u.id || i.owner === u.id; }));
+    items.forEach(i => i.comments.forEach(c => { c.name = (pc[c.uid] || {}).name || 'Rider'; c.c = (pc[c.uid] || {}).c || null; c.look = (pc[c.uid] || {}).look || null; c.mine = c.uid === u.id; c.canDelete = c.uid === u.id || i.owner === u.id; }));
     return json({ items, more: rows.length === 20 });
   }
   /* challenges: a team total to reach together, most wins, or two riders head to head */
@@ -393,7 +406,7 @@ async function teams(request, env, rest) {
     const out = [];
     for (const c of list) {
       const t = await totals(env, tid, c.start, c.fin), who3 = c.mode === 'h2h' ? [c.by, c.vs] : ms.map(m => m.uid);
-      const rows = who3.map(id => ({ uid: id, name: (pr[id] || {}).name || 'Rider', c: (pr[id] || {}).c, v: (t[id] || { dist: 0, asc: 0, time: 0, rides: 0 })[METRICS[c.metric]] })).sort((a, b) => b.v - a.v);
+      const rows = who3.map(id => ({ uid: id, name: (pr[id] || {}).name || 'Rider', c: (pr[id] || {}).c, look: (pr[id] || {}).look, v: (t[id] || { dist: 0, asc: 0, time: 0, rides: 0 })[METRICS[c.metric]] })).sort((a, b) => b.v - a.v);
       out.push({ id: c.id, name: c.name, metric: c.metric, mode: c.mode, target: c.target, start: c.start, fin: c.fin, by: c.by, vs: c.vs, done: c.fin <= now, total: rows.reduce((a, r) => a + r.v, 0), rows, canDelete: c.by === u.id || owner });
     }
     return json({ challenges: out });
@@ -416,7 +429,8 @@ async function teams(request, env, rest) {
   if (sub === 'live' && M === 'GET') {
     const rows = (await env.DB.prepare('SELECT id, uid, name, c, upd, lat, lon, s FROM live WHERE team = ?1 AND ended IS NULL AND upd > ?2 AND lat IS NOT NULL ORDER BY started').bind(tid, now - 15 * 60000).all()).results || [];
     const since = num('since', now - 3600000), msgs = (await env.DB.prepare('SELECT id, uid, name, text, at FROM livemsg WHERE team = ?1 AND at > ?2 ORDER BY at').bind(tid, Math.max(since, now - 3600000)).all()).results || [];
-    return json({ now, riders: rows.map(r => ({ live: r.id, uid: r.uid, name: r.name, c: r.c, upd: r.upd, lat: r.lat, lon: r.lon, s: r.s ? JSON.parse(r.s) : null, me: r.uid === u.id })), msgs: msgs.map(x => Object.assign(x, { me: x.uid === u.id })) });
+    const lpr = await profiles(env, [...new Set(rows.map(r => r.uid))]);
+    return json({ now, riders: rows.map(r => ({ live: r.id, uid: r.uid, name: r.name, c: r.c, look: (lpr[r.uid] || {}).look || null, upd: r.upd, lat: r.lat, lon: r.lon, s: r.s ? JSON.parse(r.s) : null, me: r.uid === u.id })), msgs: msgs.map(x => Object.assign(x, { me: x.uid === u.id })) });
   }
   if (sub === 'msg' && M === 'POST') {
     const b = await body(request) || {}; const id = String(b.id || ''), text = cleanText(b.text, 60), nm = cleanText(b.name, 40) || u.name || 'Rider';

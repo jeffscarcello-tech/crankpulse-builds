@@ -88,6 +88,9 @@ if (await page.$('#tmMem')) { await tap(page, '#tmMem'); await check(page, 'Team
 await go(page, 'routes'); await check(page, 'Routes');
 if (await page.$('#rtRound')) { await tap(page, '#rtRound'); await check(page, 'Round trip'); await closeSheet(page); }
 await go(page, 'settings'); await check(page, 'Settings');
+await page.evaluate(() => CP.profile.open(CP.riders.cur(), 'settings')); await page.waitForTimeout(250); await check(page, 'Profile');
+await tap(page, '#pfLook'); await check(page, 'Look maker'); await closeSheet(page);
+await go(page, 'settings');
 await page.evaluate(() => CP.help.open('settings')); await page.waitForTimeout(250); await check(page, 'Help & FAQ');
 await page.evaluate(() => { CP.help.open('ride'); }); await page.waitForTimeout(250); await page.evaluate(() => document.querySelectorAll('.hsec[open] .hq').forEach(q => q.open = true)); await check(page, 'Help & FAQ, Riding open');
 await go(page, 'settings');

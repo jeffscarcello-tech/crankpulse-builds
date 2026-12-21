@@ -6,7 +6,7 @@
   const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
-    ftp: 200, maxHr: 190, ftpAt: 0, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
+    ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
   /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
   function S() {
     const st = A().st(), r = st.ride && typeof st.ride === 'object' ? st.ride : (st.ride = {});
@@ -20,7 +20,8 @@
   const R = { who: null, wk: null, rng: {}, rec: null, watch: null, gps: { state: 'idle', acc: null }, ticker: null, wake: null, pg: 0, map: null, cells: [], al: {}, lastSave: 0, lastElev: 0, scrollT: null, mounted: false, recover: null, ctlKey: '', sunAt: 0, sun: null, battery: null, touchT: 0, hiddenAt: 0, profile: null, mapN: 0 };
   const GPS_PROFILE = p => CP.profiles[p].gps !== false;
 
-  function opts(p) { const s = S(); p = p || profile(); return { weightKg: s.weight, autoPause: s.autoPause, autoLapM: s.autoLapKm * 1000, autoLapPos: !!s.autoLapStart, indoor: !GPS_PROFILE(p), ftp: s.ftp, maxHr: s.maxHr }; }
+  function opts(p) { const s = S(); p = p || profile(); return { weightKg: s.weight, autoPause: s.autoPause, autoLapM: s.autoLapKm * 1000, autoLapPos: !!s.autoLapStart, indoor: !GPS_PROFILE(p), ftp: s.ftp, maxHr: s.maxHr,
+    age: CP.profile ? CP.profile.age(s) : 0, sex: s.sex || '', restHr: s.restHr || 0, bikeKg: CP.profile ? CP.profile.bikeKg(s) : 0, ebike: s.bike === 'ebike' }; }
   function newRec(pre, p) { const r = new CP.Recorder(opts(p)); if (pre) r.pre = pre; return r; }
   function active() { return !!R.rec && R.rec.status !== 'idle' && R.rec.status !== 'stopped'; }
   function profile() { return R.profile || S().profile; }

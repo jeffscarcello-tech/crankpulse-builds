@@ -35,7 +35,7 @@
 
   /* ---------- Goals ---------- */
   function goals(el, rides) {
-    const r = me(), t = now(), wg = G().weekly(rides, r.weekly, t), ch = G().challenges(rides, t), wk = G().weekOf(rides, t);
+    const r = me(), t = now(), wg = G().weekly(rides, r.weekly, t), ch = G().challenges(rides, t, false, CP.profile ? CP.profile.lvl(CP.riders.prefs(r)) : 1), wk = G().weekOf(rides, t);
     let h = '<div class="card"><h2>This week</h2>';
     if (wg.length) h += wg.map(g => '<div class="gl"><div class="glh"><b>' + g.name + '</b><span>' + fmtU(g.have, g.unit, g.k === 'n' ? 0 : 1) + ' of ' + fmtU(g.want, g.unit, g.k === 'h' && g.want % 1 ? 1 : 0) + (g.pct >= 1 ? ' ✓' : '') + '</span></div>' + pbar(g.pct, g.pct >= 1 ? 'done' : '') + '</div>').join('') + '<p></p><button class="btn" id="wgSet">Change weekly goals</button>';
     else h += '<p>' + U.dist(wk.dist) + ' km, ' + U.time(wk.time) + ', ' + wk.n + ' ride' + (wk.n === 1 ? '' : 's') + ' so far.</p><button class="btn" id="wgSet">Set weekly goals</button>';

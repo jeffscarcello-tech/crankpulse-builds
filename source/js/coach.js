@@ -56,7 +56,7 @@
   function bindTraining() {
     const done = () => { A().save(); A().render(); };
     $('#trFtp').onclick = () => numSheet('FTP', 'Functional threshold power: about the most you can hold for an hour. Not sure? Use 2.5 × your weight in kg, then do an FTP test.', S().ftp, 30, 600, 'W', n => { S().ftp = n; S().ftpAt = now(); done(); });
-    $('#trMax').onclick = () => numSheet('Max heart rate', 'The highest heart rate you reach going all out. CrankPulse offers to raise it when a ride goes higher.', S().maxHr, 100, 230, 'bpm', n => { S().maxHr = n; done(); });
+    $('#trMax').onclick = () => numSheet('Max heart rate', 'The highest heart rate you reach going all out. CrankPulse offers to raise it when a ride goes higher.', S().maxHr, 100, 230, 'bpm', n => { S().maxHrAt = now(); S().maxHr = n; done(); });
     $('#trZn').onclick = zonesSheet;
     $('#trAl').onclick = alertsSheet;
     $('#trWk').onclick = () => pickWorkout(null, true);
@@ -218,7 +218,7 @@
     if (f && (ride.workoutTest || f.ftp > s.ftp * 1.02)) offers.push({ k: 'ftp', v: f.ftp, msg: (ride.workoutTest ? 'Test result: ' : 'That was a strong ride! ') + 'your FTP looks like <b>' + f.ftp + ' W</b> (' + U.esc(f.how) + '). It is ' + s.ftp + ' W now.' });
     if (sum.maxHr && sum.maxHr > s.maxHr && sum.maxHr <= 230) offers.push({ k: 'hr', v: sum.maxHr, msg: 'You reached <b>' + sum.maxHr + ' bpm</b>, above your max heart rate of ' + s.maxHr + '.' });
     const next = () => { const o = offers.shift(); if (!o) return done(); A().sheet('<h3>' + (o.k === 'ftp' ? 'New FTP?' : 'New max heart rate?') + '</h3><p>' + o.msg + '</p><div class="row"><button class="btn" id="ofNo">Keep mine</button><button class="btn pri" id="ofYes">Use ' + o.v + (o.k === 'ftp' ? ' W' : '') + '</button></div>');
-      $('#ofNo').onclick = () => { A().closeSheet(); next(); }; $('#ofYes').onclick = () => { if (o.k === 'ftp') { s.ftp = o.v; s.ftpAt = now(); } else s.maxHr = o.v; A().save(); A().closeSheet(); A().toast(o.k === 'ftp' ? 'FTP is now ' + o.v + ' W' : 'Max heart rate is now ' + o.v); next(); }; };
+      $('#ofNo').onclick = () => { A().closeSheet(); next(); }; $('#ofYes').onclick = () => { if (o.k === 'ftp') { s.ftp = o.v; s.ftpAt = now(); } else { s.maxHr = o.v; s.maxHrAt = now(); } A().save(); A().closeSheet(); A().toast(o.k === 'ftp' ? 'FTP is now ' + o.v + ' W' : 'Max heart rate is now ' + o.v); next(); }; };
     next();
   }
 

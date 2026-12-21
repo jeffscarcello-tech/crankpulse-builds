@@ -13,12 +13,24 @@
     autoLapPos: false,   // auto-lap when you pass the start again
     weightKg: 75,
     indoor: false,       // no GPS: distance comes from the trainer or speed sensor, the timer from the clock
-    ftp: 200, maxHr: 190 // for intensity, training stress and stamina
+    ftp: 200, maxHr: 190, // for intensity, training stress and stamina
+    age: 0, sex: '', restHr: 0, // from the profile: heart-rate calories and heart-rate load
+    bikeKg: 0, ebike: false     // climbing calories without a power meter; an e-bike's motor does part of the work
   };
   const BESTS = [5, 60, 300, 1200];  // best average power over these many seconds (sprint, 1 minute, 5 minutes, 20 minutes)
   /* metabolic equivalent of cycling at a given speed (km/h): the standard compendium steps */
   function met(kmh) { return kmh < 5 ? 2.5 : kmh < 16 ? 4.0 : kmh < 19.3 ? 6.8 : kmh < 22.5 ? 8.0 : kmh < 25.7 ? 10.0 : kmh < 32 ? 12.0 : 15.8; }
 
+  /* calories from heart rate (Keytel et al. 2005, kcal a minute) when there is no power meter: needs age and weight, and is for
+     adults (16 and up) at a working heart rate (90 and up). Sex not given: the average of the two. */
+  function hrKcalMin(hr, kg, age, sex) {
+    const m = (-55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age) / 4.184, f = (-20.4022 + 0.4472 * hr - 0.1263 * kg + 0.074 * age) / 4.184;
+    return Math.max(0, sex === 'm' ? m : sex === 'f' ? f : (m + f) / 2);
+  }
+  const EBIKE = 0.65;
+  /* lifting rider and bike up a climb, at about a quarter efficiency; half of it is counted, because the speed-based number already
+     holds some of the effort and part of it comes back as free speed on the way down */
+  const CLIMB = 0.5;   // riding an e-bike burns about two thirds of the same ride on a normal bike
   function Recorder(opts) { this.o = Object.assign({}, DEF, opts || {}); this.reset(); }
   const P = Recorder.prototype;
   P.reset = function () {
@@ -93,7 +105,7 @@
     const lap = this.curLap();
     if (o.indoor) {
       this.spd = S.spd || 0; this.dist += this.spd; if (this.spd > this.maxSpd) this.maxSpd = this.spd; if (lap && this.spd > lap.maxSpd) lap.maxSpd = this.spd;
-      if (!st.pSeen && S.pwr == null) this.kcal += (this.spd > 0.5 ? met(this.spd * 3.6) : 5.5) * o.weightKg / 3600;
+      if (!st.pSeen && S.pwr == null && !this.hrCal(s)) this.kcal += (this.spd > 0.5 ? met(this.spd * 3.6) : 5.5) * o.weightKg / 3600 * (o.ebike ? EBIKE : 1);
       this.addPoint({ t: s, lat: null, lon: null, acc: null }); this.autoLap({ t: s, lat: null, lon: null });
     }
     if (S.pwr != null || st.pSeen) {
@@ -102,12 +114,18 @@
       if (a.length >= 30) { let m = 0; for (let i = a.length - 30; i < a.length; i++) m += a[i]; m /= 30; st.np4 += m * m * m * m; st.npN++; }
       for (const d of BESTS) if (a.length >= d) { let m = 0; for (let i = a.length - d; i < a.length; i++) m += a[i]; m /= d; if (!(st.best[d] >= m)) st.best[d] = Math.round(m); }
       this.effort(p / o.ftp);
-    } else if (S.hr != null) this.effort(S.hr / (0.9 * o.maxHr));     // no power meter: heart rate against threshold (about 90% of max)
+    } else if (S.hr != null) {
+      /* no power meter: heart rate against threshold. With a resting rate, threshold is 86% of the way from resting to max
+         (the heart-rate reserve), so an easy ride counts as easy; without one, about 90% of max. */
+      this.effort(o.restHr > 25 && o.restHr < o.maxHr - 40 ? Math.max(0, S.hr - o.restHr) / (0.86 * (o.maxHr - o.restHr)) : S.hr / (0.9 * o.maxHr));
+      if (o.age >= 16 && S.hr >= 90 && o.weightKg > 0) { this.kcal += hrKcalMin(S.hr, o.weightKg, o.age, o.sex) / 60; st.hrCalT = s; }
+    }
     if (S.hr != null) { const h = Math.round(S.hr); this.hrs.push(h); st.hS += h; st.hN++; if (h > st.hM) st.hM = h; } else this.hrs.push(0);
     if (S.cad > 0) { const c = S.cad; st.cS += c; st.cN++; if (c > st.cM) st.cM = c; if (lap) { lap.cS += c; lap.cN++; if (c > lap.cM) lap.cM = c; } }
   };
   /* stamina: a short-term tank (the work you can do above threshold; it refills when you ease off) inside a long-term one that
      empties with the ride's training stress. e is effort, 1 = threshold. */
+  P.hrCal = function (t) { return this.st.hrCalT != null && t - this.st.hrCalT < 5000; };   // heart-rate calories are counting now
   const TANK = 80;   // threshold-seconds above threshold a rider can do from full (W' of about 20 kJ at 250 W)
   P.effort = function (e) {
     const st = this.st; if (st.wbal == null) st.wbal = TANK;
@@ -144,7 +162,7 @@
     }
     this.seed(f);
     if (this.status === 'recording') {
-      if (raw >= 0.5) { this.dist += inc; if (!this.st.pSeen) this.kcal += met(this.spd * 3.6) * this.o.weightKg * (dt / 3600); }
+      if (raw >= 0.5) { this.dist += inc; if (!this.st.pSeen && !this.hrCal(f.t)) this.kcal += met(this.spd * 3.6) * this.o.weightKg * (dt / 3600) * (this.o.ebike ? EBIKE : 1); }
       if (this.spd > this.maxSpd) this.maxSpd = this.spd;
       const lap = this.curLap(); if (lap && this.spd > lap.maxSpd) lap.maxSpd = this.spd;
       this.climb(f); this.last = f; this.addPoint(f); this.autoLap(f);
@@ -156,7 +174,7 @@
     if (this.altS == null) return;
     if (this.altRef == null) this.altRef = this.altS;
     const diff = this.altS - this.altRef;
-    if (diff >= 3) { this.asc += diff; this.altRef = this.altS; } else if (diff <= -3) { this.desc -= diff; this.altRef = this.altS; }
+    if (diff >= 3) { this.asc += diff; this.altRef = this.altS; if (this.status === 'recording' && !this.st.pSeen && !this.hrCal(f.t)) this.kcal += CLIMB * (this.o.weightKg + (this.o.bikeKg || 0)) * 9.81 * diff / (0.24 * 4184) * (this.o.ebike ? EBIKE : 1); } else if (diff <= -3) { this.desc -= diff; this.altRef = this.altS; }
     /* grade over the last 30 m of riding, so it answers quickly on a ramp */
     for (let i = this.points.length - 1; i >= 0; i--) { const p = this.points[i]; if (p.alt == null) break; const span = this.dist - p.d; if (span >= 30) { const g = Math.max(-40, Math.min(40, (this.altS - p.alt) / span * 100)); this.grade = this.grade * 0.6 + g * 0.4; break; } }
   };

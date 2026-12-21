@@ -8,7 +8,7 @@
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const PCOL = ['#2f9bff', '#ff9f1c', '#2ed47a', '#e879f9', '#ffd400', '#ff6b6b', '#22d3ee', '#a78bfa'];
   /* settings that belong to a rider: the ride screen keeps the current rider's copy in its settings */
-  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'alerts', 'wkId'];
+  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'maxHrAt', 'alerts', 'wkId', 'look', 'birth', 'sex', 'restHr', 'exp', 'bike', 'bikeKg'];
   const SYNCED = PERSONAL.concat(['c', 'goal', 'weekly', 'seen', 'ice']);
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   const st = () => A().st();
@@ -33,7 +33,7 @@
   /* copy the current rider's settings from the ride settings into the rider (called before every save);
      a change gets a new time, so the newest copy wins when two phones disagree */
   function stash() {
-    const s = st(); if (!s.riders) return; const r = get(cur()); if (!r) return; const c = CP.ride.cfg();
+    const s = st(); if (!s.riders) return; const r = get(cur()); if (!r) return; const c = CP.ride.cfg(); if (CP.profile) CP.profile.derive(c);
     PERSONAL.forEach(k => { r[k] = clone(c[k]); });
     s.riders.forEach(x => { const h = hashOf(x); if (x._h !== h) { if (x._h !== undefined) { x.at = clock(); sync.dirty = true; } x._h = h; } });
     if (sync.dirty) sync.soon(3000);
@@ -55,9 +55,10 @@
   function rides(id) { const w = id || cur(); return CP.store.listMeta().then(a => a.filter(r => (r.who || 'me') === w)); }
 
   /* ---------- the chip at the top and the "Who is riding?" sheet ---------- */
-  function chipHtml() { const r = get(cur()); return '<button class="rchip" id="rChip" aria-label="Rider: ' + U.esc(name(r)) + '. Change rider"><span class="av" style="background:' + U.esc(r ? r.c : PCOL[0]) + '">' + U.esc(initial(r)) + '</span><span class="nm">' + U.esc(name(r)) + '</span></button>'; }
+  const lookOf = r => (!r ? null : r.id === cur() ? CP.ride.cfg().look : r.look);
+  function chipHtml() { const r = get(cur()); return '<button class="rchip" id="rChip" aria-label="Rider: ' + U.esc(name(r)) + '. Change rider">' + CP.avatar.av(name(r), r ? r.c : PCOL[0], lookOf(r)) + '<span class="nm">' + U.esc(name(r)) + '</span></button>'; }
   function bindChip() { const b = $('#rChip'); if (b) b.onclick = whoSheet; }
-  function avatar(r) { return '<span class="av" style="background:' + U.esc(r.c) + '">' + U.esc(initial(r)) + '</span>'; }
+  function avatar(r) { return CP.avatar.av(name(r), r.c, lookOf(r)); }
   function line(r) { return r.id === 'me' ? 'Signed in as ' + ((st().user || {}).email || '') : r.link ? (r.link.lost ? 'Link stopped. Tap ⋯ to link again' : 'Linked to ' + r.link.email) : 'On this phone only'; }
   function whoSheet() {
     if (CP.ride.active()) return A().toast('Finish the ride before you change rider');
@@ -81,12 +82,14 @@
     const r = get(id); if (!r) return;
     const me = r.id === 'me';
     A().sheet('<h3>' + avatar(r) + ' ' + U.esc(name(r)) + '</h3><p class="dim">' + U.esc(line(r)) + '</p><div class="list">' +
+      '<button class="item" id="rmProf"><span class="l"><b>Profile and look</b><small>Avatar, age, heart rate, bike</small></span></button>' +
       '<button class="item" id="rmName"><span class="l"><b>Rename</b></span></button>' +
       (me ? '' : r.link && !r.link.lost ? '<button class="item" id="rmUnlink"><span class="l"><b>Unlink their account</b><small>New rides stay on this phone</small></span></button>' : '<button class="item" id="rmLink"><span class="l"><b>' + (r.link ? 'Link again' : 'Link to their account') + '</b><small>Their rides follow them to their own phone</small></span></button>') +
       (me ? '' : '<button class="item" id="rmDel"><span class="l"><b style="color:var(--bad)">Remove from this phone</b></span></button>') +
       '</div><p></p><button class="btn" id="rmBack">Back</button>');
     $('#rmBack').onclick = whoSheet;
     $('#rmName').onclick = () => renameSheet(r);
+    $('#rmProf').onclick = () => { A().closeSheet(); CP.profile.open(r.id, A().tab() === 'profile' ? 'settings' : A().tab()); };
     if ($('#rmLink')) $('#rmLink').onclick = () => linkSheet(r);
     if ($('#rmUnlink')) $('#rmUnlink').onclick = () => {
       A().sheet('<h3>Unlink ' + U.esc(name(r)) + '?</h3><p class="dim">Their rides stay safe in their own account. New rides on this phone are saved to your account instead.</p><div class="row"><button class="btn" id="ulNo">Cancel</button><button class="btn bad" id="ulYes">Unlink</button></div>');
@@ -104,9 +107,9 @@
       };
     });
   }
-  function renameSheet(r) {
+  function renameSheet(r, back) {
     A().sheet('<h3>Rename</h3><input class="field" id="rnIn" maxlength="30" value="' + U.esc(name(r)) + '"><div class="err" id="rnErr"></div><div class="row"><button class="btn" id="rnNo">Cancel</button><button class="btn pri" id="rnOk">Save</button></div>');
-    $('#rnNo').onclick = () => manage(r.id);
+    $('#rnNo').onclick = back || (() => manage(r.id));
     $('#rnOk').onclick = () => {
       const n = clean($('#rnIn').value); if (!n) return ($('#rnErr').textContent = 'Enter a name.');
       if (r.id === 'me') { call('/api/me/profile', { method: 'POST', body: JSON.stringify({ name: n }) }, st().token).then(j => { if (!j.ok) return ($('#rnErr').textContent = 'Could not save the name.'); st().user.name = j.name; A().save(); A().closeSheet(); A().render(); }).catch(() => ($('#rnErr').textContent = 'Renaming you needs a connection.')); return; }
@@ -269,6 +272,6 @@
   function lineText() { const s = st(); return sync.state === 'syncing' ? 'Saving rides to the cloud…' : !navigator.onLine ? 'Offline. Rides are saved to the cloud when you are back online' : sync.state === 'error' ? 'Could not reach the cloud. It tries again by itself' : s.lastSync ? 'Rides saved to the cloud ' + U.dateTime(s.lastSync) : 'Rides are saved to the cloud by themselves'; }
   function paintLine() { const e = $('#syncLine'); if (e) e.textContent = lineText(); }
 
-  CP.riders = { PCOL, PERSONAL, init, list, cur, get, name, prefs, stash, switchTo, add, rides, chipHtml, bindChip, whoSheet, addSheet, manage, linkSheet, accountFor, lineText };
+  CP.riders = { PCOL, PERSONAL, lookOf, rename: renameSheet, init, list, cur, get, name, prefs, stash, switchTo, add, rides, chipHtml, bindChip, whoSheet, addSheet, manage, linkSheet, accountFor, lineText };
   CP.sync = { run: () => sync.run(), soon: ms => sync.soon(ms), deleteRide, state: () => sync, pack, unpack, call };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -146,15 +146,16 @@
 
   /* ---------- weekly challenges, set from the last 4 weeks so they are a small step up ---------- */
   const r5 = x => Math.max(5, Math.round(x / 5) * 5);
-  function challenges(L, now, every) {
+  function challenges(L, now, every, lvl) {
+    const f = x => x * (lvl > 0 ? lvl : 1);   // how big a first challenge is: 1 for most riders, smaller for kids and new riders
     const ws = weekStart(now), past = [1, 2, 3, 4].map(i => weekOf(L, addDays(ws, -7 * i))), avg = k => past.reduce((a, w) => a + w[k], 0) / 4;
     const cur = weekOf(L, now), wn = Math.round(ws / (7 * DAY));
     const all = [
-      { id: 'cdist', name: 'Ride ' + r5(Math.max(20, avg('dist') / 1000 * 1.1)) + ' km this week', want: r5(Math.max(20, avg('dist') / 1000 * 1.1)), have: cur.dist / 1000, u: 'km' },
+      { id: 'cdist', name: 'Ride ' + r5(Math.max(f(20), avg('dist') / 1000 * 1.1)) + ' km this week', want: r5(Math.max(f(20), avg('dist') / 1000 * 1.1)), have: cur.dist / 1000, u: 'km' },
       { id: 'cn', name: 'Ride ' + Math.max(2, Math.round(avg('n')) + 1) + ' times this week', want: Math.max(2, Math.round(avg('n')) + 1), have: cur.n, u: '' },
-      { id: 'clong', name: 'One ride of ' + r5(Math.max(20, Math.max(...past.map(w => w.long)) / 1000 * 1.1)) + ' km', want: r5(Math.max(20, Math.max(...past.map(w => w.long)) / 1000 * 1.1)), have: cur.long / 1000, u: 'km' },
-      { id: 'cclimb', name: 'Climb ' + Math.max(200, Math.round(avg('asc') * 1.1 / 50) * 50) + ' m this week', want: Math.max(200, Math.round(avg('asc') * 1.1 / 50) * 50), have: cur.asc, u: 'm' },
-      { id: 'ctime', name: (h => 'Ride ' + h + (h === 1 ? ' hour' : ' hours') + ' this week')(Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2)), want: Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2), have: cur.time / 3600000, u: 'h' }
+      { id: 'clong', name: 'One ride of ' + r5(Math.max(f(20), Math.max(...past.map(w => w.long)) / 1000 * 1.1)) + ' km', want: r5(Math.max(f(20), Math.max(...past.map(w => w.long)) / 1000 * 1.1)), have: cur.long / 1000, u: 'km' },
+      { id: 'cclimb', name: 'Climb ' + Math.max(Math.round(f(200) / 50) * 50, Math.round(avg('asc') * 1.1 / 50) * 50) + ' m this week', want: Math.max(Math.round(f(200) / 50) * 50, Math.round(avg('asc') * 1.1 / 50) * 50), have: cur.asc, u: 'm' },
+      { id: 'ctime', name: (h => 'Ride ' + h + (h === 1 ? ' hour' : ' hours') + ' this week')(Math.max(Math.max(0.5, Math.round(f(1) * 2) / 2), Math.round(avg('time') / 3600000 * 1.1 * 2) / 2)), want: Math.max(Math.max(0.5, Math.round(f(1) * 2) / 2), Math.round(avg('time') / 3600000 * 1.1 * 2) / 2), have: cur.time / 3600000, u: 'h' }
     ];
     /* three a week, a different mix each week */
     const pick = every ? all : [0, 1, 2, 3, 4].map(i => all[(i + wn) % 5]).slice(0, 3);

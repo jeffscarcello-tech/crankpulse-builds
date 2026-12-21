@@ -134,7 +134,7 @@
   function offMap(m) { if (L.map === m) L.map = null; }
   function paintMap() {
     const m = L.map; if (!m) return; const v = sess();
-    m.setMarks('mates', (v && !v.ended ? L.mates : []).map(r => ({ lat: r.lat, lon: r.lon, cls: 'mmate', html: '<i style="background:' + (r.c || '#2f9bff') + '">' + U.esc((r.name || '?').trim()[0].toUpperCase()) + '</i><span>' + U.esc(r.name || 'Rider') + '</span>', size: [34, 34], title: r.name, z: 500 })));
+    m.setMarks('mates', (v && !v.ended ? L.mates : []).map(r => ({ lat: r.lat, lon: r.lon, cls: 'mmate', html: '<i class="' + (r.look ? 'fc' : '') + '" style="background:' + (r.c || '#2f9bff') + '">' + (r.look ? CP.avatar.bust(r.look, 30) : U.esc((r.name || '?').trim()[0].toUpperCase())) + '</i><span>' + U.esc(r.name || 'Rider') + '</span>', size: [34, 34], title: r.name, z: 500 })));
     const team = v ? v.team : share().team;
     m.setMarks('places', (team ? placesOf(team) : []).map(p => ({ lat: p.lat, lon: p.lon, cls: 'mplace' + (WARN[p.kind] ? ' warn' : ''), html: (KIND[p.kind] || KIND.other)[2], size: [28, 28], title: (KIND[p.kind] || KIND.other)[1] + (p.note ? ': ' + p.note : '') })));
   }

@@ -12,7 +12,7 @@
   const acc = () => CP.riders.accountFor(CP.riders.cur());
   const call = (p, o) => CP.sync.call(p, o, acc().tok);
   const post = (p, b) => call(p, { method: 'POST', body: JSON.stringify(b || {}) });
-  const av = (nm, c) => '<span class="av" style="background:' + U.esc(c || '#9aa58e') + '">' + U.esc((String(nm || '?').trim()[0] || '?').toUpperCase()) + '</span>';
+  const av = (nm, c, look) => CP.avatar.av(nm, c, look);
   const ago = t => { const s = (now() - t) / 1000; return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : s < 7 * 86400 ? Math.round(s / 86400) + ' d ago' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const pbar = (pct, cls) => '<div class="pbar' + (cls ? ' ' + cls : '') + '"><i style="width:' + Math.round(Math.max(0, Math.min(1, pct)) * 100) + '%"></i></div>';
   const ERR = { bad_code: 'No team has that code. Check it and try again.', team_full: 'That team is full (50 riders).', too_many_teams: 'You are in 20 teams already. Leave one first.', slow_down: 'Too many tries. Wait a little.', no_name: 'Give it a name.', bad_challenge: 'Check the name and the dates.', bad_target: 'Enter a goal above zero.', bad_rival: 'Pick who to race.', too_many: 'This team has too many already.', bad_segment: 'Pick at least 100 m of road.', not_owner: 'Only the team owner can do that.', not_yours: 'Only the one who made it (or the team owner) can delete it.', signed_out: 'Sign in again to use teams.' };
@@ -121,7 +121,7 @@
   function paintFeed(p) {
     if (!p.isConnected) return;
     const it = T.feed || [];
-    p.innerHTML = it.length ? it.map((x, i) => '<div class="card fd"><div class="fdh">' + av(x.name, x.c) + '<div class="l"><b>' + U.esc(x.name) + '</b><small class="dim">' + U.esc(ago(x.at)) + (x.ride.indoor ? ' · indoors' : '') + '</small></div></div>' +
+    p.innerHTML = it.length ? it.map((x, i) => '<div class="card fd"><div class="fdh">' + av(x.name, x.c, x.look) + '<div class="l"><b>' + U.esc(x.name) + '</b><small class="dim">' + U.esc(ago(x.at)) + (x.ride.indoor ? ' · indoors' : '') + '</small></div></div>' +
       '<b class="fdn">' + U.esc(x.ride.name || x.ride.workout || 'Ride') + '</b><p class="fds">' + U.esc(rideLine(x.ride)) + '</p>' +
       (x.comments.length ? '<div class="fdc">' + x.comments.slice(-2).map(c => '<p><b>' + U.esc(c.name) + '</b> ' + U.esc(c.text) + '</p>').join('') + (x.comments.length > 2 ? '<p class="dim">' + (x.comments.length - 2) + ' more</p>' : '') + '</div>' : '') +
       '<div class="row fdb"><button class="btn' + (x.mine ? ' on' : '') + '" data-kd="' + i + '" aria-pressed="' + x.mine + '" aria-label="Kudos">👏 ' + (x.kudos || '') + '</button><button class="btn" data-cm="' + i + '" aria-label="Comments">💬 ' + (x.comments.length || '') + '</button></div></div>').join('') + (T.more ? '<button class="btn" id="fdMore">Show older rides</button>' : '')
@@ -136,7 +136,7 @@
       .catch(() => { b.disabled = false; A().toast(err()); });
   }
   function comments(x) {
-    A().sheet('<h3>' + U.esc(x.ride.name || 'Ride') + '</h3><p class="dim">' + U.esc(x.name) + ' · ' + U.esc(rideLine(x.ride)) + '</p><div class="list cml">' + (x.comments.length ? x.comments.map((c, i) => '<div class="item"><span class="l"><b>' + U.esc(c.name) + '</b><small class="cmt">' + U.esc(c.text) + '</small></span>' + (c.canDelete ? '<button class="xbtn" data-cx="' + i + '" aria-label="Delete comment">✕</button>' : '') + '</div>').join('') : '<div class="item"><span class="l dim">No comments yet.</span></div>') + '</div>' +
+    A().sheet('<h3>' + U.esc(x.ride.name || 'Ride') + '</h3><p class="dim">' + U.esc(x.name) + ' · ' + U.esc(rideLine(x.ride)) + '</p><div class="list cml">' + (x.comments.length ? x.comments.map((c, i) => '<div class="item">' + av(c.name, c.c, c.look) + '<span class="l"><b>' + U.esc(c.name) + '</b><small class="cmt">' + U.esc(c.text) + '</small></span>' + (c.canDelete ? '<button class="xbtn" data-cx="' + i + '" aria-label="Delete comment">✕</button>' : '') + '</div>').join('') : '<div class="item"><span class="l dim">No comments yet.</span></div>') + '</div>' +
       '<p></p><input class="field" id="cmIn" maxlength="280" placeholder="Say something nice" autocomplete="off"><div class="err" id="cmErr"></div><div class="row"><button class="btn" id="cmNo">Close</button><button class="btn pri" id="cmGo">Send</button></div>');
     $('#cmNo').onclick = () => { A().closeSheet(); const p = $('#tmPane'); if (p && T.tab === 'feed') paintFeed(p); };
     $$('[data-cx]').forEach(b => { b.onclick = () => { const c = x.comments[+b.dataset.cx]; call('/api/teams/comments/' + c.id, { method: 'DELETE' }).then(j => { if (!j.ok) return A().toast(err(j)); x.comments.splice(x.comments.indexOf(c), 1); comments(x); }).catch(() => A().toast(err())); }; });
@@ -156,7 +156,7 @@
       const sorted = rows ? rows.slice().sort((a, b) => (b[m] || 0) - (a[m] || 0) || a.name.localeCompare(b.name)) : null;
       p.innerHTML = '<div class="seg" id="bdP"><button data-p="week" aria-pressed="' + (T.period === 'week') + '">This week</button><button data-p="month" aria-pressed="' + (T.period === 'month') + '">This month</button></div>' +
         '<button class="btn" id="bdMetric" style="margin:10px 0 12px">' + MET[m][0] + ' ▾</button>' +
-        '<div class="card"><h2>' + MET[m][0] + (m === 'streak' ? ' (days in a row)' : '') + '</h2>' + (sorted ? '<div class="list">' + sorted.map((r, i) => { const v = r[m] || 0; return '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (v > 0 && i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span>' + av(r.name, r.c) + '<span class="l"><b>' + U.esc(r.name) + '</b><small>Level ' + r.level + ' · ' + r.rides + (r.rides === 1 ? ' ride' : ' rides') + '</small></span><span class="r">' + MET[m][1](v) + '</span></div>'; }).join('') + '</div>' : '<p class="dim">Loading…</p>') + '</div>';
+        '<div class="card"><h2>' + MET[m][0] + (m === 'streak' ? ' (days in a row)' : '') + '</h2>' + (sorted ? '<div class="list">' + sorted.map((r, i) => { const v = r[m] || 0; return '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (v > 0 && i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span>' + av(r.name, r.c, r.look) + '<span class="l"><b>' + U.esc(r.name) + '</b><small>Level ' + r.level + ' · ' + r.rides + (r.rides === 1 ? ' ride' : ' rides') + '</small></span><span class="r">' + MET[m][1](v) + '</span></div>'; }).join('') + '</div>' : '<p class="dim">Loading…</p>') + '</div>';
       $$('#bdP button', p).forEach(b => { b.onclick = () => { T.period = b.dataset.p; board(p); }; });
       $('#bdMetric', p).onclick = () => A().choose('Rank by', ['dist', 'asc', 'time', 'long', 'streak'].map(k => [k, MET[k][0]]), T.metric, v => { T.metric = v; paint(); });
     };
@@ -176,7 +176,7 @@
         return '<div class="card ch"><div class="chh"><b class="nm">' + U.esc(c.name) + '</b><span class="chip">' + MODES[c.mode] + '</span></div><small class="dim">' + MET[c.metric][0] + ' · ' + status + '</small>' +
           (c.mode === 'team' ? pbar(pct, pct >= 1 ? 'done' : '') + '<p class="chv"><b>' + fmtM(c.metric, c.total) + '</b> of ' + fmtM(c.metric, c.target) + (pct >= 1 ? ' · done! 🎉' : ' · ' + Math.floor(pct * 100) + '%') + '</p>' :
             (c.done && lead && lead.v > 0 ? '<p class="chv">🏆 <b>' + U.esc(lead.name) + '</b> won</p>' : '')) +
-          '<div class="list">' + c.rows.slice(0, c.mode === 'h2h' ? 2 : 10).map((r, k) => '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (k + 1) + '</span>' + av(r.name, r.c) + '<span class="l"><b>' + U.esc(r.name) + '</b>' + (c.mode === 'team' ? '<small>' + Math.round(c.total > 0 ? r.v / c.total * 100 : 0) + '% of the total</small>' : '') + '</span><span class="r">' + fmtM(c.metric, r.v) + '</span></div>').join('') + '</div>' +
+          '<div class="list">' + c.rows.slice(0, c.mode === 'h2h' ? 2 : 10).map((r, k) => '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (k + 1) + '</span>' + av(r.name, r.c, r.look) + '<span class="l"><b>' + U.esc(r.name) + '</b>' + (c.mode === 'team' ? '<small>' + Math.round(c.total > 0 ? r.v / c.total * 100 : 0) + '% of the total</small>' : '') + '</span><span class="r">' + fmtM(c.metric, r.v) + '</span></div>').join('') + '</div>' +
           (c.canDelete ? '<button class="btn sm" data-hd="' + i + '">Delete challenge</button>' : '') + '</div>';
       }).join(''));
       $('#chNew', p).onclick = presetSheet;
@@ -260,7 +260,7 @@
     const d = $('#sgDel'); if (d) d.onclick = () => { A().sheet('<h3>Delete "' + U.esc(s.name) + '"?</h3><p class="dim">Its times and crown go for everyone in the team.</p><div class="row"><button class="btn" id="sgNo">Keep it</button><button class="btn bad" id="sgYes">Delete</button></div>'); $('#sgNo').onclick = () => segSheet(s);
       $('#sgYes').onclick = () => call('/api/teams/segments/' + s.id, { method: 'DELETE' }).then(j => { A().closeSheet(); if (!j.ok) return A().toast(err(j)); T.segs = (T.segs || []).filter(x => x !== s); const p = $('#tmPane'); if (p) segments(p); }).catch(() => A().toast(err())); };
     call('/api/teams/segments/' + s.id).then(j => { const el = $('#sgBoard'); if (!el) return; if (!j.board) { el.innerHTML = '<div class="item"><span class="l">' + U.esc(err(j)) + '</span></div>'; return; }
-      el.innerHTML = j.board.length ? j.board.map((r, i) => '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (i ? i + 1 : '👑') + '</span>' + av(r.name, r.c) + '<span class="l"><b>' + U.esc(r.name) + '</b><small>' + r.n + (r.n === 1 ? ' time' : ' times') + ' · ' + U.speed(s.dist / (r.t / 1000)) + ' km/h</small></span><span class="r">' + U.time(r.t) + '</span></div>').join('') : '<div class="item"><span class="l dim">No times yet. Ride it to take the crown.</span></div>';
+      el.innerHTML = j.board.length ? j.board.map((r, i) => '<div class="item lbr' + (r.uid === T.me ? ' me' : '') + '"><span class="rk">' + (i ? i + 1 : '👑') + '</span>' + av(r.name, r.c, r.look) + '<span class="l"><b>' + U.esc(r.name) + '</b><small>' + r.n + (r.n === 1 ? ' time' : ' times') + ' · ' + U.speed(s.dist / (r.t / 1000)) + ' km/h</small></span><span class="r">' + U.time(r.t) + '</span></div>').join('') : '<div class="item"><span class="l dim">No times yet. Ride it to take the crown.</span></div>';
     }).catch(() => { const el = $('#sgBoard'); if (el) el.innerHTML = '<div class="item"><span class="l">No connection.</span></div>'; });
   }
 
@@ -341,7 +341,7 @@
   function membersSheet() {
     const t = T.team; if (!t) return;
     const ms = T.members || [];
-    A().sheet('<h3>' + U.esc(t.name) + '</h3><div class="list">' + ms.map((m, i) => '<div class="item">' + av(m.name, m.c) + '<span class="l"><b>' + U.esc(m.name) + (m.uid === T.me ? ' (you)' : '') + '</b><small>Level ' + m.level + ' · ' + U.int(m.xp) + ' XP' + (m.owner ? ' · runs the team' : '') + '</small></span>' + (t.owner && m.uid !== T.me ? '<button class="xbtn" data-rm="' + i + '" aria-label="Remove ' + U.esc(m.name) + '">✕</button>' : '') + '</div>').join('') + '</div><p></p>' +
+    A().sheet('<h3>' + U.esc(t.name) + '</h3><div class="list">' + ms.map((m, i) => '<div class="item">' + av(m.name, m.c, m.look) + '<span class="l"><b>' + U.esc(m.name) + (m.uid === T.me ? ' (you)' : '') + '</b><small>Level ' + m.level + ' · ' + U.int(m.xp) + ' XP' + (m.owner ? ' · runs the team' : '') + '</small></span>' + (t.owner && m.uid !== T.me ? '<button class="xbtn" data-rm="' + i + '" aria-label="Remove ' + U.esc(m.name) + '">✕</button>' : '') + '</div>').join('') + '</div><p></p>' +
       (t.owner ? '<div class="row"><button class="btn" id="mbRen">Rename</button><button class="btn" id="mbCode">New code</button></div><p></p>' : '') +
       '<div class="row"><button class="btn bad" id="mbLeave">Leave team</button><button class="btn pri" id="mbOk">Done</button></div>');
     $('#mbOk').onclick = A().closeSheet;
