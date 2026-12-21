@@ -7,13 +7,13 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221f (v0.7.3, Help & FAQ)** pushed Dec 21, installed (health checked) | **c6** (SHA-256 eb00e112…) uploaded Dec 21, bindings kept, no cron | `/api/health` |
-| Live | https://crankpulse.shotpulse.app | **cp-20261221e (v0.7.2)** pushed Dec 21, installed (health checked) | **c6** (same SHA-256 eb00e112… as test), no workers.dev address | `/api/health` |
+| Live | https://crankpulse.shotpulse.app | **cp-20261221f (v0.7.3, Help & FAQ)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c6** (same SHA-256 eb00e112… as test), no workers.dev address | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c6), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221f, v0.7.3). `live/`: the live build (cp-20261221e, v0.7.2).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221f, v0.7.3). `live/`: the live build (same cp-20261221f, v0.7.3).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -106,9 +106,9 @@ Everything on the brief's test list, on this machine (Playwright, Chromium at ph
 Fixed by this pass: (1) a page error when you leave a ride screen while its map is still zooming; (2) a message at the bottom ("Glad you are OK") could block a tap on the Save button under it; (3) night theme grey text was too faint (3.0:1, now 4.7:1); (4) the ride screen's ••• button and page dots were smaller than a fingertip (now 44 pt); (5) "Ride 1 hours" now says "1 hour".
 Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy with real sensors), real crash detection by a fall, push alerts on a second real phone, iPhone's own larger text setting (web pages use fixed sizes), real Strava and TrainingPeaks.
 
-## v0.7.3 Help & FAQ (Dec 21 2026, test site only)
+## v0.7.3 Help & FAQ (Dec 21 2026, test and live)
 - New `js/help.js`: Help & FAQ page with 12 parts (getting started, riding, routes, sensors, training, progress, teams, safety, sharing, riders, data, privacy), each a list of questions that open to answers. A search box finds answers across all parts; buttons in answers go to the screen they talk about and outline the item. Opened from Settings, App, Help & FAQ, and from a ? button in the top bar, which opens the part for the tab you are on. Back returns to that tab. Built into the app, so it works with no signal. Answers were checked against the code; keep them in step when features change.
-- Tested: `tests/browser/help.test.mjs` 122/122 (open from Settings and each tab, search, no match, every go-to button reaches its screen, offline, layout at 6 sizes in light, dark and night, long name with the ? button). Tour now 37 screens 2703/2703, a11y 0 problems including the help page, button audit 242 ids all tested, full regression green. Real test site: health cp-20261221f, page has the help. Not on live yet: waiting for Jeff's yes. Not tried on a real phone.
+- Tested: `tests/browser/help.test.mjs` 122/122 (open from Settings and each tab, search, no match, every go-to button reaches its screen, offline, layout at 6 sizes in light, dark and night, long name with the ? button). Tour now 37 screens 2703/2703, a11y 0 problems including the help page, button audit 242 ids all tested, full regression green. Real test site: health cp-20261221f, page has the help. Live: copied after Jeff's yes; live health shows cp-20261221f, installed by u2, and the live page has the help. Not tried on a real phone.
 
 ## Live site (Dec 21 2026, after Jeff's yes)
 - Address https://crankpulse.shotpulse.app (a Worker custom domain on the shotpulse.app zone; ShotPulse's own records and Workers unchanged).
