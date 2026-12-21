@@ -12,14 +12,15 @@
     });
     return lp;
   }
-  /* opts: { follow: true } keeps the dot centred until the rider drags the map */
+  /* opts: { follow: true } keeps the dot centred until the rider drags the map; { drag: false } starts with one-finger dragging off,
+     so a swipe on the ride screen's map turns the page instead (drag(true) turns it on) */
   CP.map = {
     create(el, opts) {
       opts = opts || {};
       return leaflet().then(L => {
         if (!el.isConnected) return null;
         el.innerHTML = '';
-        const map = L.map(el, { zoomControl: false, attributionControl: true, zoomSnap: 0.5 }).setView([49.9, -97.1], 15);
+        const map = L.map(el, { zoomControl: false, attributionControl: true, zoomSnap: 0.5, dragging: opts.drag !== false }).setView([49.9, -97.1], 15);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
         let line = L.polyline([], { color: '#d7ff3a', weight: 5, opacity: 0.95, className: 'cp-trail' }).addTo(map), dot = null, follow = opts.follow !== false, onFree = null, last = null, course = null, dead = false; const groups = {};
         const M = {
@@ -44,6 +45,8 @@
           center() { const c = map.getCenter(); return [c.lat, c.lng]; },
           view(lat, lon, z) { if (dead) return; map.setView([lat, lon], z || map.getZoom(), { animate: false }); },
           follow(on) { follow = !!on; },
+          drag(on) { if (dead) return; if (on) map.dragging.enable(); else map.dragging.disable(); },
+          dragging() { return !dead && map.dragging.enabled(); },
           onFree(cb) { onFree = cb; },
           invalidate() { if (dead) return; map.invalidateSize(); },
           destroy() { dead = true; try { map._animatingZoom = false; map.stop(); map.off(); map.remove(); } catch (e) {} }   // a zoom still running when the screen closes must not finish on a removed map

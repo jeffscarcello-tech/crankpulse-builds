@@ -74,8 +74,9 @@ const onMap = await page.evaluate(() => { const m = document.querySelector('#rMa
 await page.waitForTimeout(600);
 if (onMap) {
   const b = await page.$eval('#rMap', e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await tap(page, '#mMove', 'Move the map');   // one-finger dragging of the map is off until ✋ is tapped (swipes turn the page)
   await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.mouse.move(b.x + 60, b.y + 40, { steps: 6 }); await page.mouse.move(b.x + 120, b.y + 80, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(300);
-  log(await page.evaluate(() => !document.querySelector('#mRe').hidden), 'dragging the map shows Centre on me');
+  log(await page.evaluate(() => !document.querySelector('#mRe').hidden), 'after ✋, dragging the map shows Centre on me');
   await tap(page, '#mRe', 'Centre on me'); log(await page.evaluate(() => document.querySelector('#mRe').hidden), 'Centre on me: the map follows again and the button hides');
 } else log(false, 'the ride screen has a map page');
 await tap(page, '#cS', 'Stop'); await tap(page, '#sDis', 'Discard').catch(() => {}); if (await page.$('#dYes')) await tap(page, '#dYes', 'Discard yes');

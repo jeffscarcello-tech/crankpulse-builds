@@ -73,7 +73,7 @@
   /* ---------- the ride screen ---------- */
   const cellHtml = id => { const f = CP.fields.by(id); return '<div class="cell" data-f="' + id + '"><div class="lb">' + U.esc(f.name) + '</div><div class="vl"><span>' + U.NA + '</span></div><div class="un">' + U.esc(f.unit) + '</div></div>'; };
   function pageHtml(p) {
-    if (p.t === 'map') return '<div class="mapw"><div class="mapc" id="rMap"></div><div class="mapb"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button id="mRe" aria-label="Centre on me" hidden>◎</button></div></div>';
+    if (p.t === 'map') return '<div class="mapw"><div class="mapc" id="rMap"></div><div class="mapb"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button id="mMove" aria-label="Move the map" aria-pressed="false">✋</button><button id="mRe" aria-label="Centre on me" hidden>◎</button></div></div>';
     if (p.t === 'workout') return CP.coach.workoutPage();
     if (p.t === 'nav' || p.t === 'climb') return CP.guide.pageHtml(p);
     if (p.t === 'trainer') return CP.coach.trainerPage();
@@ -88,6 +88,34 @@
   }
   function fitAll() { R.cells.forEach(c => { c.len = c.txt ? c.txt.length : -1; fitCell(c); }); CP.coach.refit(); }
 
+  /* Changing screens: a short swipe anywhere on the ride screen turns the page, over numbers, the map and the charts alike.
+     The browser's own sideways scrolling needed a precise flick, and the map took every drag, so the page follows the finger here:
+     a fifth of the screen, or a quick flick of 30 px, is enough. Up-and-down drags and two-finger pinches are left alone. */
+  function swipe(pgs) {
+    const W = { id: null, on: false, x: 0, y: 0, t: 0, sl: 0, block: 0 }, pn = () => performance.now();
+    const settle = i => { const w = pgs.clientWidth, n = $$('.pg', pgs).length; pgs.classList.toggle('drag', false); pgs.scrollTo({ left: Math.max(0, Math.min(n - 1, i)) * w, behavior: 'smooth' }); };
+    pgs.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) { if (W.on) settle(Math.round(pgs.scrollLeft / pgs.clientWidth)); W.id = null; W.on = false; return; }
+      if (R.map && R.map.dragging() && e.target.closest('#rMap')) return;
+      Object.assign(W, { id: e.pointerId, on: false, x: e.clientX, y: e.clientY, t: pn(), sl: pgs.scrollLeft, hx: [[pn(), e.clientX]] });
+    });
+    pgs.addEventListener('pointermove', e => {
+      if (e.pointerId !== W.id) return; const dx = e.clientX - W.x, dy = e.clientY - W.y;
+      if (!W.on) { if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) { W.id = null; return; } if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return; W.on = true; pgs.classList.toggle('drag', true); try { pgs.setPointerCapture(e.pointerId); } catch (x) {} }
+      pgs.scrollLeft = W.sl - dx; W.hx.push([pn(), e.clientX]); while (W.hx.length > 2 && pn() - W.hx[0][0] > 120) W.hx.shift();
+    });
+    const end = (e, cancel) => {
+      if (e.pointerId !== W.id) return; W.id = null; if (!W.on) return; W.on = false; W.block = pn(); R.touchT = now();
+      const w = pgs.clientWidth, dx = e.clientX - W.x, h0 = W.hx[0], v = (e.clientX - h0[1]) / Math.max(16, pn() - h0[0]); let i = Math.round(W.sl / w);
+      if (cancel) i = Math.round(pgs.scrollLeft / w); else if (dx < -w * 0.2 || (dx < -30 && v < -0.3)) i++; else if (dx > w * 0.2 || (dx > 30 && v > 0.3)) i--;
+      settle(i);
+    };
+    pgs.addEventListener('pointerup', e => end(e, false)); pgs.addEventListener('pointercancel', e => end(e, true));
+    pgs.addEventListener('click', e => { if (pn() - W.block < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // a swipe that ends on a button does not press it
+  }
+  /* the map goes back to following you, and one-finger swipes turn the page again */
+  function lockMap() { if (!R.map || !R.map.dragging()) return; R.map.drag(false); R.map.recenter(); const mv = $('#mMove'), re = $('#mRe'); if (mv) mv.setAttribute('aria-pressed', 'false'); if (re) re.hidden = true; }
+
   function mount(app) {
     const pages = ridePages();
     R.mapN = 0;
@@ -99,15 +127,17 @@
     if (R.pg >= pages.length) R.pg = 0;
     R.cells = $$('.cell[data-f]', app).map(el => ({ el, def: CP.fields.by(el.dataset.f), vs: $('.vl span', el), txt: '', len: -1 }));
     const pgs = $('#rPages'); pgs.scrollLeft = R.pg * pgs.clientWidth;
-    pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
+    pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; lockMap(); $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
     pgs.addEventListener('pointerdown', () => { R.touchT = now(); });
+    swipe(pgs);
     $$('#rDots button').forEach(b => { b.onclick = () => { R.touchT = now(); pgs.scrollTo({ left: +b.dataset.i * pgs.clientWidth, behavior: 'smooth' }); }; });
     $('#rAlert').onclick = () => { $('#rAlert').hidden = true; };
     $('#rMore').onclick = () => CP.guide.moreSheet();
     const mc = $('#rMap');
     if (mc) {
-      CP.map.create(mc, {}).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.live) CP.live.onMap(m);
-        m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; };
+      CP.map.create(mc, { drag: false }).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.live) CP.live.onMap(m);
+        m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; lockMap(); };
+        const mv = $('#mMove'); if (mv) mv.onclick = () => { if (m.dragging()) { lockMap(); return; } m.drag(true); mv.setAttribute('aria-pressed', 'true'); $('#mRe').hidden = false; A().toast('Drag the map to look around. ◎ goes back to you and to swiping.'); };
         $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
     }
     const wkS = $('#wkSkip'); if (wkS) wkS.onclick = () => { if (!R.wk) return; R.wk.player.next(R.rec.get(now()).timer / 1000); tick(); };
