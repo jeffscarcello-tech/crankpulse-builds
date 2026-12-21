@@ -38,7 +38,7 @@ async function audit(name) {
   await page.evaluate(() => { CP.app.st().theme = 'dark'; document.documentElement.dataset.theme = 'dark'; });
 }
 const go = async v => { await page.evaluate(v => CP.app.go(v), v); await page.waitForLoadState('networkidle'); await page.waitForTimeout(250); };
-await audit('ride'); await go('history'); await audit('history'); await go('progress'); await audit('progress'); await go('teams'); await audit('teams'); await go('routes'); await audit('routes'); await go('settings'); await audit('settings');
+await audit('ride'); await go('history'); await audit('history'); await go('progress'); await audit('progress'); await go('teams'); await audit('teams'); await go('routes'); await audit('routes'); await go('settings'); await audit('settings'); await page.evaluate(() => { CP.help.open('ride'); }); await page.waitForTimeout(250); await page.evaluate(() => document.querySelectorAll('.hq').forEach(q => q.open = true)); await audit('help'); await go('settings');
 await page.tap('#trFtp'); await audit('FTP sheet'); await page.evaluate(() => CP.app.closeSheet());
 await go('ride'); const fx = SCENES.road().fixes.slice(0, 100); await page.evaluate(f => { window.__feed(f); }, fx[0]); await page.tap('#rStart'); await page.waitForTimeout(300);
 await page.evaluate(arr => arr.forEach(f => { window.__cpNow = () => f.t; window.__feed(f); CP.ride.tick(); }), fx.slice(1)); await audit('riding');

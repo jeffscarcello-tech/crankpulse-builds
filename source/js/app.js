@@ -36,8 +36,8 @@ function render(){
   CP.history.cleanup();
   if(CP.ride.active()){CP.ride.mount(app);return}
   CP.ride.unmount();if(view!=='ride')CP.ride.leave();
-  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():CP.ride.idleHtml();
-  app.innerHTML='<div class="top"><img class="tlogo" src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1>'+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
+  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():view==='help'?CP.help.html():CP.ride.idleHtml();
+  app.innerHTML='<div class="top"><img class="tlogo" src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1>'+(view==='help'?'':'<button class="thelp" id="tHelp" aria-label="Help">?</button>')+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
    '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride'||view==='routes')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="progress" aria-current="'+(view==='progress')+'">'+ICON.prog+'Progress</button><button class="tab" data-v="teams" aria-current="'+(view==='teams')+'">'+ICON.team+'Teams</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
   [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);view=b.dataset.v;render()}});
   if(view==='settings')bindSettings();
@@ -46,6 +46,8 @@ function render(){
   if(view==='progress')CP.progress.mount($('#main'));
   if(view==='teams')CP.teams.mount($('#tmBody'));
   if(view==='routes')CP.routes.mount($('#rtBody'));else CP.routes.cleanup();
+  if(view==='help')CP.help.mount();
+  if($('#tHelp'))$('#tHelp').onclick=function(){CP.help.open(view)};
   CP.riders.bindChip();
   [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
 }
@@ -96,6 +98,7 @@ function settingsHtml(){
    '<div class="card"><h2>App</h2><div class="list">'+
     '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
     '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
+    '<button class="item" id="sHelp"><span class="l"><b>Help & FAQ</b><small>How each part works, with answers you can search</small></span><span class="r">›</span></button>'+
     '<button class="item" id="sRep"><span class="l"><b>Report a problem</b><small>Your version and phone type are added for you</small></span></button></div></div>'+
    '<div class="card"><h2>Your data</h2><div class="list">'+
     '<div class="item"><span class="l"><b>Ride sync</b><small id="syncLine">'+esc(CP.riders.lineText())+'</small></span></div>'+
@@ -112,7 +115,7 @@ function bindSettings(){
   $('#sRiders').onclick=CP.riders.whoSheet;
   CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();CP.safety.bindSettings();CP.strava.bindSettings();
   $('#sUpd').onclick=checkButton;
-  $('#sRep').onclick=reportSheet;
+  $('#sRep').onclick=reportSheet;$('#sHelp').onclick=function(){CP.help.open('settings')};
   $('#sBk').onclick=cloudBackup;
   $('#sRs').onclick=cloudRestore;
   $('#sFile').onclick=fileBackup;
