@@ -12,10 +12,14 @@
   const spokenM = m => (m < 1000 ? Math.round(m / 10) * 10 + ' metres' : (Math.round(m / 100) / 10) + ' kilometres');
 
   /* ---------- voice ---------- */
-  function speak(t) {
+  /* o.update: a spoken update or helper alert (on with sounds, even when the turn voice is off); o.soft: do not cut off what is being said (returns false) */
+  function speak(t, o) {
+    o = o || {}; if (!t) return true;
+    const ss = root.speechSynthesis; if (o.soft && ss && ss.speaking) return false;
     G.said.push(t); if (G.said.length > 30) G.said.shift();
-    if (!S().sound || S().voice === false) return;
-    try { const ss = root.speechSynthesis; if (!ss || typeof SpeechSynthesisUtterance === 'undefined') return; ss.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.05; u.lang = 'en'; ss.speak(u); } catch (e) {}
+    if (!S().sound || (!o.update && S().voice === false)) return true;
+    try { if (!ss || typeof SpeechSynthesisUtterance === 'undefined') return true; ss.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.05; u.lang = 'en'; ss.speak(u); } catch (e) {}
+    return true;
   }
 
   /* ---------- starting and ending ---------- */
@@ -152,11 +156,12 @@
     if (G.r) items.push(['mStop', 'Stop following the route', G.r.name]);
     (CP.live ? CP.live.moreItems() : []).forEach(x => items.push(x));
     (CP.safety ? CP.safety.moreItems() : []).forEach(x => items.push(x));
+    (CP.helpers ? CP.helpers.moreItems() : []).forEach(x => items.push(x));
     A().sheet('<h3>More</h3><div class="list">' + items.map(x => '<button class="item' + (x[3] ? ' ' + x[3] : '') + '" id="' + x[0] + '"><span class="l"><b>' + U.esc(x[1]) + '</b>' + (x[2] ? '<small>' + U.esc(x[2]) + '</small>' : '') + '</span><span class="r">›</span></button>').join('') + '</div><p></p><button class="btn" id="mClose">Close</button>');
     $('#mClose').onclick = A().closeSheet;
     if ($('#mBack')) $('#mBack').onclick = backToStart;
     if ($('#mStop')) $('#mStop').onclick = () => { A().sheet('<h3>Stop following the route?</h3><p class="dim">Your ride keeps recording.</p><div class="row"><button class="btn" id="msNo">Keep it</button><button class="btn bad" id="msYes">Stop</button></div>'); $('#msNo').onclick = moreSheet; $('#msYes').onclick = () => { end(); A().closeSheet(); A().render(); A().toast('Route stopped'); }; };
-    if (CP.live) CP.live.bindMore(); if (CP.safety) CP.safety.bindMore();
+    if (CP.live) CP.live.bindMore(); if (CP.safety) CP.safety.bindMore(); if (CP.helpers) CP.helpers.bindMore();
   }
 
   CP.guide = { detour: () => G.det, begin, end, on, pages, pageHtml, fix, tick, simGrade, onMap, offMap, moreSheet, backToStart, speak, state: () => G, dm };

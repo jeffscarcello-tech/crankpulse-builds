@@ -6,19 +6,19 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221k (v0.10, ride helpers and bike care)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
 | Live | https://crankpulse.shotpulse.app | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221j, v0.9). `live/`: the live build (same cp-20261221j, v0.9).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221k, v0.10). `live/`: the live build (cp-20261221j, v0.9). v0.10 goes live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.9.1 for fixes, 0.10 for new features. Loader: c8 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.10.1 for fixes, 0.11 for new features. Loader: c8 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -134,6 +134,14 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Updater `crankpulse-updater` u2: installs `test/` into the test database and `live/` into the live database (each only its own; server test checks both). Bindings kept: HOOK_SECRET, TEST_DB, plus LIVE_DB; 5-minute cron kept.
 - Shipping live from now on: push the tested build to `test/`, check, then copy the same two files to `live/` only after Jeff says yes.
 - Checked on the real live site: health shows cp-20261221e, 0.7.2, c6, email and push on, updater u2 "installed cp-20261221e"; the page loads at 393 and 1280 px with no errors and the service worker; a real sign-in code reached jeffscarcello@gmail.com (inbox, Updates tab, from CrankPulse <crankpulse@shotpulse.app>, subject "Your CrankPulse code: NNNNNN") and signing in with it worked; no test code is returned. Slip: one check also sent a sign-in request to nobody-test@example.invalid (an address that cannot receive mail).
+
+## v0.10 ride helpers and bike care (Dec 21 2026, test site only)
+- Jeff: "Let's do 1-10 and also 11 with which way is best without it costing any money". Plan: v0.10 (ideas 4, 7, 8, 9, 10), v0.11 (1, 2, 3, 5, 6, loader c8), v0.12 (11, offline maps with OpenFreeMap). Each on the test site first.
+- `js/helpers.js` (new): spoken updates (every 1/2/5 km or 5/10/15 min: distance, time, speed, heart rate, power, clock; waits while the phone is talking), battery saver (Off/On/Auto at 20%: black screen, no map pages, screen refreshed every 2 s), head home alert (turn round after N minutes or km, or be home by a time or before sunset; uses the way back, 1.3 x straight line). Fields Distance to start and Head home by. Eat and drink reminders were already there.
+- `js/care.js` (new): bike care per rider (pump tyres weekly, oil chain 300 km, brakes 800 km or 2 months, tyres 1,000 km, bolts 500 km or a month, chain 3,000 km, service 5,000 km or a year; your own km per job; set the bike's distance; new bike), a reminder on the Ride tab, and tyre pressure from rider and bike weight, tyre width, tubeless and surface (psi and bar, front and back). Counting by days starts from the first tap, and only taps save, so viewing never makes a phone's copy look newer than another phone's change.
+- Fixes: drop-down lists now use the normal text colour (they were dim). Sync fingerprint leaves care and tyre out while empty, so the update itself does not count as a change.
+- Tests: helpers.test 187/187 (new) and the full regression, all passing: app 251, buttons 32, help 128, nav 477, profile 237, ride 378, riders 192, roads 352, sensors 217, sheet 39, step9 35, strava 233, swipe 84, teams 333, tour 44 screens 3214, a11y, node tests (export 12, goals 17, nav 22, recorder 17, safety 13, segments 12, sensors 20, server 41). riders and step9 first failed on sync (care saved itself on first view); fixed and re-run green. Bundle syntax check clean.
+- Not tested: a real phone; speech heard on a real iPhone; battery Auto (iPhone Safari does not report the battery, so Auto does nothing there; On works).
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.

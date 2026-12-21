@@ -19,7 +19,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 body{overscroll-behavior:none}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 #app{position:fixed;inset:0;max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding-left:var(--sal);padding-right:var(--sar)}
 .top{flex:none;padding:calc(var(--sat) + 10px) 16px 8px;display:flex;align-items:center;gap:10px;min-height:56px}
 .top h1{margin:0;font-size:22px;font-weight:900;letter-spacing:-.02em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -111,6 +111,11 @@ textarea.field{min-height:84px;resize:vertical}
 .dots button[aria-current=true]::after{background:var(--acc)}
 .ralert{position:absolute;left:12px;right:12px;top:calc(var(--sat) + 44px);z-index:30;background:var(--acc);color:var(--onacc);border-radius:14px;padding:14px;font-weight:900;font-size:22px;text-align:center;box-shadow:0 6px 24px #0008}
 .ralert[hidden]{display:none}
+.tx{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.tx button{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--line);background:var(--bg);color:var(--tx);font-weight:700;font-size:15px}.tx button[aria-pressed=true]{border-color:var(--acc);background:var(--acc);color:var(--onacc)}
+:root.saver{--bg:#000;--card:#000;--card2:#070707;--line:#1d1d1d;--tx:#b8b8b8;--dim:#6f6f6f}
+:root.saver .ralert{background:#222;color:#fff}
+.cj{gap:6px;flex-wrap:nowrap}.cj .l{flex:1;min-width:0}.cj .btn.sm{width:auto;min-height:44px;padding:0 14px;font-size:15px;margin:0;flex:none}.cbar{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.cbar i{display:block;height:100%;background:var(--acc)}.cj.due .cbar i{background:var(--bad)}.cj .bad{color:var(--bad);font-weight:800}.r.due{color:var(--bad);font-weight:800}
+.tyr{display:flex;gap:10px;margin:4px 0 8px}.tyr>div{flex:1;background:var(--card2);border-radius:14px;padding:10px;text-align:center;display:flex;flex-direction:column}.tyr b{font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}.tyr small{color:var(--dim)}
 .ctl{flex:none;margin-top:4px}
 .ctl .btn{min-height:58px;font-size:16px;padding:6px 2px}
 .startb{min-height:64px;font-size:22px;margin-top:6px}

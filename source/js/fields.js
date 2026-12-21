@@ -23,6 +23,8 @@
     { id: 'sunrise', name: 'Sunrise', unit: '', get: (v, c) => c.sun && c.sun.rise ? U.clock(c.sun.rise.getTime()) : NA },
     { id: 'sunset', name: 'Sunset', unit: '', get: (v, c) => c.sun && c.sun.set ? U.clock(c.sun.set.getTime()) : NA },
     { id: 'battery', name: 'Battery', unit: '%', get: (v, c) => c.battery == null ? NA : String(Math.round(c.battery * 100)) },
+    { id: 'toStart', name: 'Distance to start', unit: 'km', get: (v, c) => c.home && c.home.d != null ? U.dist(c.home.d) : NA },
+    { id: 'leaveBy', name: 'Head home by', unit: '', get: (v, c) => c.home && c.home.leave != null ? U.clock(c.home.leave) : NA },
     { id: 'temperature', name: 'Temperature', unit: '°C', get: v => v.tmp == null ? NA : String(Math.round(v.tmp)) },
     /* heart rate */
     { id: 'hr', name: 'Heart rate', unit: 'bpm', s: 1, get: v => I(v.hr) },

@@ -68,6 +68,7 @@
       '<div class="card"><h2>Bike</h2><div class="list">' +
       item('pfBike', 'Main bike', 'An e-bike counts fewer calories, as the motor helps', s.bike ? U.esc(nm(BIKES, s.bike)) : add) +
       item('pfBkg', 'Bike weight', s.bikeKg > 0 ? 'For climbing calories' : 'A usual weight for this bike, for climbing calories', bikeKg(s) + ' kg') +
+      (CP.care ? CP.care.items() : '') +
       '</div></div>' +
       '<div class="card"><h2>How CrankPulse uses this</h2><ul class="pful">' +
       '<li><b>Calories:</b> from a power meter when you have one. Otherwise from heart rate (with your age, weight and gender), or from speed and climbing (you plus your bike).</li>' +
@@ -101,6 +102,7 @@
     $('#pfMax').onclick = () => numSheet('Max heart rate', 'The highest heart rate you reach going all out. Leave it empty to work it out from your age again.', maxAuto(s) ? '' : s.maxHr, 100, 230, 'bpm', true, n => { const o = obj(); if (n) { o.maxHr = n; o.maxHrAt = now(); } else o.maxHrAt = 0; saved(); });
     $('#pfFtp').onclick = () => numSheet('FTP', 'About the most power you can hold for an hour. Leave it empty to use the guess from your experience and weight. An FTP test (Ride, Indoor, Workout) gives the real number.', ftpAuto(s) ? '' : s.ftp, 30, 600, 'W', true, n => { const o = obj(); if (n) { o.ftp = n; o.ftpAt = now(); } else o.ftpAt = 0; saved(); });
     $('#pfBike').onclick = () => A().choose('Main bike', BIKES.map(b => [b[0], b[1]]), s.bike, v => { obj().bike = v; saved(); });
+    if (CP.care) CP.care.bind();
     $('#pfBkg').onclick = () => numSheet('Bike weight', 'In kg. Leave it empty to use a usual weight for your kind of bike.', s.bikeKg || '', 3, 40, 'kg', true, n => { obj().bikeKg = n; saved(); });
   }
   function open(id, from) { P.id = id || CP.riders.cur(); P.from = from || 'settings'; A().go('profile'); }

@@ -90,11 +90,12 @@ if (await page.$('#rtRound')) { await tap(page, '#rtRound'); await check(page, '
 await go(page, 'settings'); await check(page, 'Settings');
 await page.evaluate(() => CP.profile.open(CP.riders.cur(), 'settings')); await page.waitForTimeout(250); await check(page, 'Profile');
 await tap(page, '#pfLook'); await check(page, 'Look maker'); await closeSheet(page);
+for (const [id, nm] of [['#pfCare', 'Bike care'], ['#pfTyre', 'Tyre pressure']]) { await page.$eval(id, e => e.scrollIntoView()); await tap(page, id); await page.waitForTimeout(200); await check(page, nm); await closeSheet(page); }
 await go(page, 'settings');
 await page.evaluate(() => CP.help.open('settings')); await page.waitForTimeout(250); await check(page, 'Help & FAQ');
 await page.evaluate(() => { CP.help.open('ride'); }); await page.waitForTimeout(250); await page.evaluate(() => document.querySelectorAll('.hsec[open] .hq').forEach(q => q.open = true)); await check(page, 'Help & FAQ, Riding open');
 await go(page, 'settings');
-for (const [id, nm] of [['#sName', 'Your name'], ['#trFtp', 'FTP'], ['#trMax', 'Max heart rate'], ['#trZn', 'Zones'], ['#trAl', 'Ride alerts'], ['#sfIce', 'Emergency contacts'], ['#sfFam', 'Family alerts'], ['#sRs', 'Restore'], ['#sRep', 'Report a problem']]) {
+for (const [id, nm] of [['#sName', 'Your name'], ['#trFtp', 'FTP'], ['#trMax', 'Max heart rate'], ['#trZn', 'Zones'], ['#trAl', 'Ride alerts'], ['#rsTK', 'Spoken updates'], ['#rsBS', 'Battery saver'], ['#rsHH', 'Head home alert'], ['#sfIce', 'Emergency contacts'], ['#sfFam', 'Family alerts'], ['#sRs', 'Restore'], ['#sRep', 'Report a problem']]) {
   if (!(await page.$(id))) { log(false, 'Settings has ' + nm + ' (' + id + ')'); continue; }
   await page.$eval(id, e => e.scrollIntoView()); await tap(page, id); await check(page, nm); await closeSheet(page);
 }
