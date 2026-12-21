@@ -59,7 +59,11 @@ textarea.field{min-height:84px;resize:vertical}
 #banner button{border:0;border-radius:10px;background:var(--onacc);color:var(--acc);font-weight:800;min-height:40px;padding:0 14px}
 #toast{position:fixed;left:50%;bottom:calc(var(--sab) + 84px);transform:translateX(-50%);max-width:88vw;background:#000d;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600;z-index:60;display:none;text-align:center;pointer-events:none}
 #sheet{position:fixed;inset:0;z-index:40;background:#0009;display:none;align-items:flex-end}
-#sheet>div{width:100%;max-width:720px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:18px 16px calc(var(--sab) + 16px)}
+#sheet>div{width:100%;max-width:720px;margin:0 auto;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column;position:relative;overflow:hidden;background:var(--card);border-radius:20px 20px 0 0}
+#sheetBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:18px 16px calc(var(--sab) + 16px)}
+#sheetBody>h3:first-child,#sheetBody>.crs>h3:first-child{padding-right:44px}
+.shx{position:absolute;top:6px;right:8px;z-index:2;width:44px;height:44px;border-radius:50%;border:0;background:var(--line);color:var(--tx);font-size:18px;font-weight:800;line-height:1;padding:0}
+.shx[hidden]{display:none}
 #sheet h3{margin:0 0 4px;font-size:20px}
 .err{color:var(--bad);min-height:20px;margin:0 0 8px;font-weight:600}
 .logo{display:flex;flex-direction:column;align-items:center;text-align:center;padding:36px 0 18px}
@@ -67,7 +71,7 @@ textarea.field{min-height:84px;resize:vertical}
 .logo h1{margin:14px 0 4px;font-size:34px;font-weight:900;letter-spacing:-.03em}
 .logo h1 b{color:var(--acc)}
 .logo p{margin:0;color:var(--dim);max-width:30ch}
-@media (max-height:520px){textarea.field{min-height:40px;height:40px}#sheet p.dim{display:none}#sheet h3{font-size:17px}.field{min-height:46px;margin:4px 0 8px}#sheet>div{padding-top:12px}.logo{padding:8px 0 6px}.logo img{width:56px;height:56px}.logo h1{font-size:26px;margin:6px 0 2px}}
+@media (max-height:520px){textarea.field{min-height:40px;height:40px}#sheet p.dim{display:none}#sheet h3{font-size:17px}.field{min-height:46px;margin:4px 0 8px}#sheetBody{padding-top:12px}.logo{padding:8px 0 6px}.logo img{width:56px;height:56px}.logo h1{font-size:26px;margin:6px 0 2px}}
 .tabs{padding-left:max(6px,calc((100% - 720px)/2));padding-right:max(6px,calc((100% - 720px)/2))}
 
 /* ride screen */
@@ -301,7 +305,7 @@ a.mini.lk{width:auto;padding:0 12px;display:inline-flex;align-items:center;justi
 <div id="app"></div>
 <div id="banner"><span id="bannerTx"></span><button id="bannerGo">Update now</button></div>
 <div id="toast"></div>
-<div id="sheet"><div id="sheetBody"></div></div>
+<div id="sheet"><div id="sheetBox" role="dialog" aria-modal="true"><button id="shX" class="shx" aria-label="Close">✕</button><div id="sheetBody"></div></div></div>
 <script>
 /*__JS__*/
 </script>

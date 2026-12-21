@@ -20,9 +20,24 @@ function fit(el,min){if(!el)return;el.style.fontSize='';var fs=parseFloat(getCom
 function api(path,opt){opt=opt||{};var h={'Content-Type':'application/json'};if(st.token)h.Authorization='Bearer '+st.token;
   return fetch(path,{method:opt.method||'GET',headers:h,body:opt.body,cache:'no-store'}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j._status=r.status;return j})})}
 function device(){var u=navigator.userAgent;var d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':'Browser';return d}
-function sheet(html){var s=$('#sheet');$('#sheetBody').innerHTML=html;s.style.display='flex'}
+function sheet(html){var s=$('#sheet'),b=$('#sheetBody');b.innerHTML=html;s.style.display='flex';b.scrollTop=0;
+  $('#shX').hidden=!!b.querySelector('.crs,[data-nox]');   /* the crash countdown has no ✕: it must be answered */
+  sheetVals=vals()}
+/* ✕ in the corner: get out quickly and keep what you changed. It presses the sheet's own finishing button, so its checks and saving run:
+   Keep riding on the Stop sheet; Save when a box was changed (or when the sheet has no boxes, so toggles are kept); otherwise
+   Done, Close or OK; and if there is none of those it just closes. It never presses Create, Send, Delete or Cancel. */
+var sheetVals='';
+function vals(){return [].map.call(document.querySelectorAll('#sheetBody input,#sheetBody select,#sheetBody textarea'),function(e){return e.type==='checkbox'||e.type==='radio'?String(e.checked):e.value}).join('\u0001')}
+function sheetX(){var b=$('#sheetBody'),btns=[].filter.call(b.querySelectorAll('button'),function(x){return x.offsetParent&&!x.disabled}),lab=function(x){return (x.textContent||'').trim()},
+    find=function(re,pri){return btns.filter(function(x){return re.test(lab(x))&&(!pri||x.classList.contains('pri'))})[0]};
+  var keep=find(/^Keep riding$/);if(keep)return keep.click();
+  var boxes=b.querySelectorAll('input,select,textarea').length,save=find(/^Save\b/,true);
+  if(save&&(!boxes||vals()!==sheetVals))return save.click();
+  var done=find(/^(Done|Close|OK|Got it)$/);if(done)return done.click();
+  closeSheet()}
 function closeSheet(){$('#sheet').style.display='none'}
 $('#sheet').addEventListener('click',function(e){if(e.target.id==='sheet')closeSheet()});
+$('#shX').onclick=sheetX;
 
 function choose(title,opts,cur,cb){sheet('<h3>'+esc(title)+'</h3><div class="list">'+opts.map(function(o){return '<button class="item" data-v="'+esc(o[0])+'"><span class="l"><b>'+esc(o[1])+'</b></span><span class="r">'+(o[0]===cur?'✓':'')+'</span></button>'}).join('')+'</div><p></p><button class="btn" id="chNo">Cancel</button>');
   $('#chNo').onclick=closeSheet;[].forEach.call(document.querySelectorAll('#sheetBody .item'),function(b){b.onclick=function(){closeSheet();cb(b.dataset.v)}})}
