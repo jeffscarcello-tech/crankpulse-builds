@@ -139,6 +139,33 @@ console.log('\n=== B. look maker ===');
   log(c.look && c.look.acc === 'helmet' && JSON.stringify(c.look) === JSON.stringify(want), 'B: Save keeps the look');
   log(await page.$('#pfAv svg') !== null && (await text(page, '#pfLook')) === 'Change my look', 'B: the profile shows the full avatar and Change my look');
   await views(page, 'B profile with look'); await page.screenshot({ path: SHOTS + '/pf-b-profile.png' });
+  /* the bike: type, colour, a useful extra and a fun one */
+  log(await page.$('#pfAv svg.withbike') !== null, 'B: the profile shows the rider with their bike');
+  await tap(page, '#pfLook'); await page.waitForSelector('#avOpts');
+  const BL = await page.evaluate(() => ({ t: CP.bikeArt.TYPES.map(x => x[0]), c: CP.bikeArt.COLORS.length, a: CP.bikeArt.ACCS.map(x => x[0]), f: CP.bikeArt.FUNS.map(x => x[0]) }));
+  log(BL.t.length === 10 && BL.c === 14 && BL.a.length === 8 && BL.f.length === 13, 'B: 10 bike types, 14 colours, 7 extras and 12 fun things (plus None)');
+  log((await page.$$('#avOpts .th.bk button[data-k="bikeType"]')).length === 10 && (await page.$$('#avOpts button[data-k="bikeColor"]')).length === 14, 'B: the look maker shows every bike type and colour');
+  let bad = [];
+  const pv = () => page.evaluate(() => { const h = document.querySelector('#avPv').innerHTML; return { bike: h.includes('withbike'), bad: /NaN|undefined/.test(h) }; });
+  for (const t of BL.t) { await page.tap('#avOpts button[data-k="bikeType"][data-s="' + t + '"]'); await page.waitForTimeout(30); const v = await pv(), ed = await page.evaluate(() => CP.profile.state().ed.look.bikeType); if (ed !== t || v.bad || v.bike !== (t !== 'none')) bad.push(t); }
+  log(bad.length === 0, 'B: every bike type draws (No bike shows just the rider)', bad.join(','));
+  log(!(await page.$('#avOpts button[data-k="bikeColor"]')) && !(await page.$('#avOpts button[data-k="bikeFun"]')), 'B: No bike hides the colour and extras');
+  await page.tap('#avOpts button[data-k="bikeType"][data-s="mtb"]'); await page.waitForTimeout(40);
+  bad = [];
+  for (let i = 0; i < BL.c; i++) { await page.tap('#avOpts button[data-k="bikeColor"][data-v="' + i + '"]'); await page.waitForTimeout(25); if ((await page.evaluate(() => CP.profile.state().ed.look.bikeColor)) !== i || (await pv()).bad) bad.push(i); }
+  log(bad.length === 0, 'B: every bike colour can be picked', bad.join(','));
+  log(await page.evaluate(() => document.querySelector('#avOpts button[data-k="bikeColor"][data-v="13"]').style.background.includes('gradient')), 'B: the Rainbow button shows a rainbow');
+  bad = [];
+  for (const [k, arr] of [['bikeAcc', BL.a], ['bikeFun', BL.f]]) for (const v of arr) { await page.tap('#avOpts button[data-k="' + k + '"][data-s="' + v + '"]'); await page.waitForTimeout(25); if ((await page.evaluate(k => CP.profile.state().ed.look[k], k)) !== v || (await pv()).bad || !(await page.$('#avOpts button.on[data-k="' + k + '"][data-s="' + v + '"]'))) bad.push(v); }
+  log(bad.length === 0, 'B: every extra and fun thing can be picked and shows which is on', bad.join(','));
+  const small2 = await page.$$eval('#avOpts .th.bk button', a => a.filter(b => { const r = b.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).length); log(small2 === 0, 'B: bike buttons are at least 44 px');
+  await page.tap('#avOpts button[data-k="bikeAcc"][data-s="basket"]'); await page.tap('#avOpts button[data-k="bikeFun"][data-s="pup"]'); await page.tap('#avOpts button[data-k="bikeColor"][data-v="13"]'); await page.waitForTimeout(40);
+  await views(page, 'B look maker bike'); await page.evaluate(() => { const b = document.querySelector('#sheetBody'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(60); await page.screenshot({ path: SHOTS + '/pf-b-bike.png' });
+  await tap(page, '#avOk'); await page.waitForTimeout(120); c = await cfg(page);
+  log(c.look.bikeType === 'mtb' && c.look.bikeColor === 13 && c.look.bikeAcc === 'basket' && c.look.bikeFun === 'pup', 'B: Save keeps the bike: ' + [c.look.bikeType, c.look.bikeColor, c.look.bikeAcc, c.look.bikeFun].join(' '));
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150); c = await cfg(page); log(c.look.bikeFun === 'pup', 'B: the bike is kept after a reload');
+  await toSettings(page); await tap(page, '#sProf'); await page.waitForSelector('#pfLook'); await all3(page, 'B profile with bike'); await page.screenshot({ path: SHOTS + '/pf-b-withbike.png' });
+  log(await page.evaluate(() => { const l = CP.avatar.fix({ bikeType: '<x>', bikeColor: 99, bikeAcc: 'Zap!', bikeFun: 'eyes' }); return l.bikeType === 'road' && l.bikeColor === 13 && l.bikeAcc === 'none' && l.bikeFun === 'eyes'; }), 'B: a bad bike from another phone falls back to safe choices');
   /* the ✕ saves */
   await tap(page, '#pfLook'); await page.waitForSelector('#avOpts'); await page.tap('#avOpts button[data-k="glasses"][data-s="sun"]').catch(() => page.tap('#avOpts button[data-k="glasses"]:not(.on)')); await page.waitForTimeout(50);
   const w2 = await page.evaluate(() => CP.profile.state().ed.look);
@@ -175,8 +202,9 @@ console.log('\n=== C. another rider ===');
   await tap(page, '#rChip'); await page.waitForSelector('[data-rm="' + kid + '"]'); await tap(page, '[data-rm="' + kid + '"]'); await page.waitForSelector('#rmProf');
   await tap(page, '#rmProf'); await page.waitForSelector('#pfBack');
   log((await text(page, '#pfNm')) === 'Kid', 'C: Profile and look from Manage opens the other rider');
-  await num(page, 'pfBirth', 2017); await num(page, 'pfW', 30); await pick(page, '#pfExp', 'fit');
-  await tap(page, '#pfLook'); await page.waitForSelector('#avRnd'); await tap(page, '#avRnd'); await tap(page, '#avOk'); await page.waitForTimeout(120);
+  await num(page, 'pfBirth', 2017); await num(page, 'pfW', 30); await pick(page, '#pfExp', 'fit'); await pick(page, '#pfBike', 'kids');
+  await tap(page, '#pfLook'); await page.waitForSelector('#avRnd');
+  log((await page.evaluate(() => CP.profile.state().ed.look.bikeType)) === 'kids', 'C: a new look starts with the main bike from the profile (Kids bike)'); await tap(page, '#avRnd'); await tap(page, '#avOk'); await page.waitForTimeout(120);
   const r = await page.evaluate(id => JSON.parse(JSON.stringify(CP.riders.get(id))), kid), c = await cfg(page);
   log(r.birth === 2017 && r.weight === 30 && r.exp === 'fit' && !!r.look, 'C: the kid keeps their own details and look');
   log(r.maxHr === 202, 'C: age 9: max heart rate 202: ' + r.maxHr);

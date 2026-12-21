@@ -6,19 +6,19 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221i (v0.8, profile and look)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
-| Live | https://crankpulse.shotpulse.app | **cp-20261221f (v0.7.3, Help & FAQ)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c6** (same SHA-256 eb00e112… as test), no workers.dev address | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
+| Live | https://crankpulse.shotpulse.app | **cp-20261221i (v0.8, with v0.7.4 swipes and v0.7.5 pop-ups)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
-- `source/`: `index.html` (page + styles), `js/` (util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221i, v0.8). `live/`: the live build (same cp-20261221f, v0.7.3).
+- `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221j, v0.9). `live/`: the live build (same cp-20261221i, v0.8).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.8.1 for fixes, 0.9 for new features. Loader: c8 next (live still runs c6; it needs c7 with v0.8). Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.9.1 for fixes, 0.10 for new features. Loader: c8 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -110,12 +110,12 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - New `js/help.js`: Help & FAQ page with 12 parts (getting started, riding, routes, sensors, training, progress, teams, safety, sharing, riders, data, privacy), each a list of questions that open to answers. A search box finds answers across all parts; buttons in answers go to the screen they talk about and outline the item. Opened from Settings, App, Help & FAQ, and from a ? button in the top bar, which opens the part for the tab you are on. Back returns to that tab. Built into the app, so it works with no signal. Answers were checked against the code; keep them in step when features change.
 - Tested: `tests/browser/help.test.mjs` 122/122 (open from Settings and each tab, search, no match, every go-to button reaches its screen, offline, layout at 6 sizes in light, dark and night, long name with the ? button). Tour now 37 screens 2703/2703, a11y 0 problems including the help page, button audit 242 ids all tested, full regression green. Real test site: health cp-20261221f, page has the help. Live: copied after Jeff's yes; live health shows cp-20261221f, installed by u2, and the live page has the help. Not tried on a real phone.
 
-## v0.7.4 and v0.7.5 (Dec 21 2026, test site only; live waits for Jeff's yes)
+## v0.7.4 and v0.7.5 (Dec 21 2026, test and live)
 - v0.7.4 swipes: the ride screen turns pages from its own touch handling (`swipe()` in js/ride.js): a fifth of the screen or a quick flick, anywhere, also over the map. The map on the ride screen starts with one-finger dragging off (`CP.map.create(el, { drag: false })`), follows you, and has a ✋ button to move it; ◎ or changing screens turns ✋ off. Help answer added. Test `tests/browser/swipe.test.mjs` 84/84 with real touch input (CDP), 3 sizes.
 - v0.7.5 pop-ups: `#sheetBox` holds a fixed ✕ (`#shX`) and `#sheetBody`, which scrolls on its own (overscroll contained, fits 88dvh). ✕ (`sheetX` in js/app.js) presses Keep riding on the Stop sheet, Save when a box changed (or the sheet has no boxes), else Done/Close/OK, else closes; never Create/Send/Cancel. The crash countdown (`.crs`) or any sheet with `data-nox` shows no ✕. Test `tests/browser/sheet.test.mjs` 39/39.
 - Full regression green on v0.7.5 (tour 2703, a11y 0 problems, button audit 244 ids all tested). Not tried on a real phone.
 
-## v0.8 profile and look (Dec 21 2026, test site only; live waits for Jeff's yes)
+## v0.8 profile and look (Dec 21 2026, test and live; live after Jeff's yes)
 - Jeff: "Yes build the profile with no photos", then "Use the term Gender instead of Sex" (screen words only; the stored field is still `sex`: f / m / x).
 - `js/avatar.js`: cartoon avatar copied from Ding Squad (read only) with a bike helmet and jersey added; `CP.avatar.fix` checks every value against its lists before drawing. No photos anywhere.
 - `js/profile.js`: Settings, Profile and look (also Manage rider, Profile and look, for each rider on the phone). Name, birth year, gender, weight, riding experience, resting and max heart rate, FTP, main bike and bike weight. Max HR = 208 - 0.7 x age until set by hand; FTP = experience x weight guess (kids under 14 at most 2 W/kg, 60+ x0.85) until set by hand or a test; bike weight defaults by bike type. The look maker has Random, Just my letter, Save, and the ✕ saves.
@@ -123,7 +123,12 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Teammates get only the name and the look. Loader c7 cleans the look (small numbers and short lower-case names only) and adds it to members, board, feed, comments, challenges, segments and group-ride positions.
 - Tests: new `tests/browser/profile.test.mjs` 203/203 (every field, worked-out numbers, look maker, kid rider, two phones with teams and the group map, server cleaning a bad look, 6 sizes, 3 themes). Full regression green: tour 2849 (39 screens), teams 333, nav 477, ride 378, app 251, sensors 217, strava 233, riders 192, help 123, a11y 0 problems, button audit 264 ids all tested, node suites all pass (server 41 with c7, recorder 17). Real test site: health cp-20261221i 0.8 c7, page loads at 393 and 1280 px with no errors. Not tried on a real phone.
 
-## Live site (Dec 21 2026, after Jeff's yes)
+## v0.9 bike in the look (Dec 21 2026, test site only; live waits for Jeff's yes)
+- Jeff: "Make it so the bike can be customized in the avatar as well for type of bike, colour, accessories (make some fun ones too)".
+- `js/bikeart.js` (new, our own drawing): side-view cartoon bike next to the rider on the profile and in the look maker. 10 types (road, gravel, mountain, fat, BMX, cruiser, kids with training wheels, e-bike with battery, chopper, no bike), 14 colours (incl. chrome, gold, rainbow), 7 useful extras (bottle, light, bell, basket, rack and bag, mudguards, mirror), 12 fun ones (streamers, tall flag, flames, stars, spoke beads, puppy or kitty in the basket, unicorn horn, rocket, googly eyes, fairy lights, clown horn). A new look starts with the profile's main bike.
+- Look keys bikeType, bikeColor, bikeAcc, bikeFun; `CP.avatar.fix` checks them (via `CP.bikeArt.fix`). js/avatar.js is now edited by hand (the scratch generator is retired; it lost the `av` badge helper). No server change: your own phones sync the whole look; teammates still see only the round face (c7 drops the bike keys).
+- Tests: profile.test 237/237 (every type, colour, extra and fun thing draws with no NaN; No bike hides the rest; saved and kept after reload; bad values fall back). Full regression and button audit (264 ids) listed in the chat report.
+
 - Address https://crankpulse.shotpulse.app (a Worker custom domain on the shotpulse.app zone; ShotPulse's own records and Workers unchanged).
 - Worker `crankpulse`: loader c6, byte-identical to the tested test loader. Bindings: DB (D1 `crankpulse` 2c36130c-f0ce-4db0-a03c-efdcc44dd5b6, its own data, empty at start), MAIL_FROM `CrankPulse <crankpulse@shotpulse.app>`, RESEND_API_KEY (new send-only key "CrankPulse live (send only)", shotpulse.app only), VAPID_PUBLIC/VAPID_PRIVATE (a new pair just for live). No DEV_CODES, no ADMIN_PASSWORD (the manual-install admin page refuses every password), no workers.dev address. ORS_KEY: added by Jeff (plain-text variable).
 - Updater `crankpulse-updater` u2: installs `test/` into the test database and `live/` into the live database (each only its own; server test checks both). Bindings kept: HOOK_SECRET, TEST_DB, plus LIVE_DB; 5-minute cron kept.

@@ -37,7 +37,9 @@ function randomLook(body) {
     skin: rnd(SKIN.length), hairStyle: hs, hairColor: rnd(HAIRC.length), eyes: rnd(EYEC.length),
     glasses: Math.random() < 0.35 ? pick(GLASS_STYLES.slice(1))[0] : 'none', height: pick(HEIGHTS)[0],
     top: pick(TOP_STYLES)[0], topColor: rnd(TOPC.length), bottom: pick(bots)[0], pants: rnd(PANTC.length),
-    acc: Math.random() < 0.6 ? 'helmet' : Math.random() < 0.4 ? pick(accs)[0] : 'none', accColor: rnd(TOPC.length), freckles: Math.random() < 0.25, num: 1 + rnd(98)
+    acc: Math.random() < 0.6 ? 'helmet' : Math.random() < 0.4 ? pick(accs)[0] : 'none', accColor: rnd(TOPC.length), freckles: Math.random() < 0.25, num: 1 + rnd(98),
+    bikeType: CP.bikeArt ? pick(CP.bikeArt.TYPES.slice(0, -1))[0] : 'road', bikeColor: CP.bikeArt ? rnd(CP.bikeArt.COLORS.length) : 6,
+    bikeAcc: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.ACCS.slice(1))[0] : 'none', bikeFun: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.FUNS.slice(1))[0] : 'none'
   };
 }
 function cloneLook(l) { return JSON.parse(JSON.stringify(l)); }
@@ -52,6 +54,7 @@ function fixLook(l) {
   out.hairStyle = one(l.hairStyle, HAIR_STYLES, d.hairStyle); out.glasses = one(l.glasses, GLASS_STYLES, d.glasses); out.height = one(l.height, HEIGHTS, d.height);
   out.top = one(l.top, TOP_STYLES, d.top); out.bottom = one(l.bottom, BOTTOM_STYLES, d.bottom); out.acc = one(l.acc, ACC_STYLES, d.acc);
   out.freckles = l.freckles === true; out.num = Math.max(0, Math.min(99, parseInt(l.num, 10) || 0));
+  if (CP.bikeArt) CP.bikeArt.fix(l, out);   /* the bike: type, colour and extras (js/bikeart.js) */
   return out;
 }
 function heightScale(l) {
@@ -439,6 +442,8 @@ function fullSVG(look, px, o) {
   CP.avatar = {
     bust: function (look, px) { return bustSVG(fixLook(look), px || 64); },
     full: function (look, px) { return fullSVG(fixLook(look), px || 160, {}); },
+    /* the drawing without its svg box, for the rider-and-bike picture */
+    inner: function (look) { return charMarkup(fixLook(look), 'front', {}); },
     /* a round badge: the cartoon head when there is a look, else the first letter on the rider's colour */
     av: function (name, c, look, cls) { var col = /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#9aa58e', ch = (String(name || '?').trim()[0] || '?').toUpperCase().replace(/[&<>"']/g, '');
       return '<span class="av' + (look ? ' fc' : '') + (cls ? ' ' + cls : '') + '" style="background:' + col + '">' + (look ? bustSVG(fixLook(look), 64) : ch) + '</span>'; },

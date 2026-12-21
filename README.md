@@ -17,7 +17,8 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 21 2026, cp-20261221f (v0.7.3), loader c6: Help & FAQ page (searchable answers, ? on each tab, buttons to each screen). On test and live.
 - Dec 21 2026, cp-20261221g (v0.7.4): easier swipes between ride screens, map follows you (✋ to move it). Test site.
 - Dec 21 2026, cp-20261221h (v0.7.5): pop-ups scroll smoothly and have a ✕ that keeps changes. Test site.
-- Dec 21 2026, cp-20261221i (v0.8), loader c7: profile with a cartoon look (no photos) and rider details (birth year, gender, weight, experience, heart rates, FTP, bike) for calories, heart-rate load, zones and goals; teammates see the look. Test site.
+- Dec 21 2026, cp-20261221i (v0.8), loader c7: profile with a cartoon look (no photos) and rider details (birth year, gender, weight, experience, heart rates, FTP, bike) for calories, heart-rate load, zones and goals; teammates see the look. Test and live (live together with 0.7.4 and 0.7.5).
+- Dec 21 2026, cp-20261221j (v0.9): customise your bike in the look: type, colour, useful extras and fun ones (puppy in the basket, rocket, unicorn horn...). Test site.
 - Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works
