@@ -7,13 +7,13 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
-| Live | https://crankpulse.shotpulse.app | **cp-20261221i (v0.8, with v0.7.4 swipes and v0.7.5 pop-ups)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
+| Live | https://crankpulse.shotpulse.app | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221j, v0.9). `live/`: the live build (same cp-20261221i, v0.8).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221j, v0.9). `live/`: the live build (same cp-20261221j, v0.9).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -123,7 +123,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Teammates get only the name and the look. Loader c7 cleans the look (small numbers and short lower-case names only) and adds it to members, board, feed, comments, challenges, segments and group-ride positions.
 - Tests: new `tests/browser/profile.test.mjs` 203/203 (every field, worked-out numbers, look maker, kid rider, two phones with teams and the group map, server cleaning a bad look, 6 sizes, 3 themes). Full regression green: tour 2849 (39 screens), teams 333, nav 477, ride 378, app 251, sensors 217, strava 233, riders 192, help 123, a11y 0 problems, button audit 264 ids all tested, node suites all pass (server 41 with c7, recorder 17). Real test site: health cp-20261221i 0.8 c7, page loads at 393 and 1280 px with no errors. Not tried on a real phone.
 
-## v0.9 bike in the look (Dec 21 2026, test site only; live waits for Jeff's yes)
+## v0.9 bike in the look (Dec 21 2026, test and live; live after Jeff's yes, health checked)
 - Jeff: "Make it so the bike can be customized in the avatar as well for type of bike, colour, accessories (make some fun ones too)".
 - `js/bikeart.js` (new, our own drawing): side-view cartoon bike next to the rider on the profile and in the look maker. 10 types (road, gravel, mountain, fat, BMX, cruiser, kids with training wheels, e-bike with battery, chopper, no bike), 14 colours (incl. chrome, gold, rainbow), 7 useful extras (bottle, light, bell, basket, rack and bag, mudguards, mirror), 12 fun ones (streamers, tall flag, flames, stars, spoke beads, puppy or kitty in the basket, unicorn horn, rocket, googly eyes, fairy lights, clown horn). A new look starts with the profile's main bike.
 - Look keys bikeType, bikeColor, bikeAcc, bikeFun; `CP.avatar.fix` checks them (via `CP.bikeArt.fix`). js/avatar.js is now edited by hand (the scratch generator is retired; it lost the `av` badge helper). No server change: your own phones sync the whole look; teammates still see only the round face (c7 drops the bike keys).
