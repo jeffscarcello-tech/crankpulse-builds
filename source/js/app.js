@@ -29,30 +29,33 @@ function choose(title,opts,cur,cb){sheet('<h3>'+esc(title)+'</h3><div class="lis
 
 /* ---------- views ---------- */
 var view='ride';
-var ICON={hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12,7 12,12 15.5,14"/></svg>',prog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="5,13 9,13 11,8 14,17 16,12 19,12"/></svg>',set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'};
+var ICON={hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12,7 12,12 15.5,14"/></svg>',prog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="5,13 9,13 11,8 14,17 16,12 19,12"/></svg>',team:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/></svg>',set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'};
 function render(){
   var app=$('#app');
   if(!st.token){CP.ride.unmount();app.innerHTML=signInHtml();bindSignIn();return}
   CP.history.cleanup();
   if(CP.ride.active()){CP.ride.mount(app);return}
   CP.ride.unmount();if(view!=='ride')CP.ride.leave();
-  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():CP.ride.idleHtml();
-  app.innerHTML='<div class="top"><h1>Crank<b>Pulse</b></h1>'+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
-   '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="progress" aria-current="'+(view==='progress')+'">'+ICON.prog+'Progress</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
+  var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():CP.ride.idleHtml();
+  app.innerHTML='<div class="top"><img class="tlogo" src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1>'+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
+   '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride'||view==='routes')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="progress" aria-current="'+(view==='progress')+'">'+ICON.prog+'Progress</button><button class="tab" data-v="teams" aria-current="'+(view==='teams')+'">'+ICON.team+'Teams</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
   [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);view=b.dataset.v;render()}});
   if(view==='settings')bindSettings();
   if(view==='ride')CP.ride.bindIdle();
   if(view==='history')CP.history.mount($('#hist'));
   if(view==='progress')CP.progress.mount($('#main'));
+  if(view==='teams')CP.teams.mount($('#tmBody'));
+  if(view==='routes')CP.routes.mount($('#rtBody'));else CP.routes.cleanup();
   CP.riders.bindChip();
   [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
 }
 function signInHtml(){
   return '<div class="main" style="padding-top:calc(var(--sat) + 8px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+
    '<div class="card" id="siBox"><h2>Sign in</h2><label class="dim" for="siEmail">Email</label><input class="field" id="siEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com"><div class="err" id="siErr"></div><button class="btn pri" id="siGo">Email me a code</button></div>'+
-   '<p class="dim" style="text-align:center;font-size:13px">Version '+esc(APP.label)+' ('+esc(APP.build)+')</p></div>';
+   CP.family.signInCard()+'<p class="dim" style="text-align:center;font-size:13px">Version '+esc(APP.label)+' ('+esc(APP.build)+')</p></div>';
 }
 function bindSignIn(){
+  CP.family.bindSignIn();
   var email='';
   $('#siGo').onclick=start;
   $('#siEmail').addEventListener('keydown',function(e){if(e.key==='Enter')start()});
@@ -77,7 +80,7 @@ function bindSignIn(){
     var code=$('#siCode').value.trim();if(!/^\d{6}$/.test(code))return msg('Enter the 6 digits.');
     var b=$('#siVer');if(b.disabled)return;b.disabled=true;msg('');
     api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:email,code:code,device:device()})}).then(function(r){b.disabled=false;
-      if(r.ok){signedIn(r).then(function(){view='ride';render();toast('Signed in');quietUpdateCheck();CP.sync.soon(800)});return}
+      if(r.ok){signedIn(r).then(function(){view=st.joinCode?'teams':'ride';render();toast('Signed in');quietUpdateCheck();CP.sync.soon(800)});return}
       msg(r.error==='wrong_code'?'That code is not right. '+r.triesLeft+' tries left.':'That code has expired. Go back and ask for a new one.');
     }).catch(function(){b.disabled=false;msg('No connection.')});
   }
@@ -89,7 +92,7 @@ function settingsHtml(){
     '<div class="item"><span class="l"><b>Email</b></span><span class="r">'+esc(u.email)+'</span></div>'+
     '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
    '<div class="card"><h2>Look</h2><div class="seg" id="themeSeg">'+['auto','light','dark','night'].map(function(t){return '<button data-t="'+t+'" aria-pressed="'+(st.theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">Night is dim red for riding in the dark.</p></div>'+
-   CP.coach.sensorsHtml()+CP.coach.trainingHtml()+CP.ride.settingsHtml()+
+   CP.coach.sensorsHtml()+CP.coach.trainingHtml()+CP.ride.settingsHtml()+CP.safety.settingsHtml()+CP.strava.settingsHtml()+
    '<div class="card"><h2>App</h2><div class="list">'+
     '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
     '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
@@ -107,7 +110,7 @@ function bindSettings(){
     $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}};
   [].forEach.call(document.querySelectorAll('#themeSeg button'),function(b){b.onclick=function(){st.theme=b.dataset.t;save();applyTheme();render()}});
   $('#sRiders').onclick=CP.riders.whoSheet;
-  CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();
+  CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();CP.safety.bindSettings();CP.strava.bindSettings();
   $('#sUpd').onclick=checkButton;
   $('#sRep').onclick=reportSheet;
   $('#sBk').onclick=cloudBackup;
@@ -121,11 +124,12 @@ function bindSettings(){
 /* a different account on this phone: the last account's rides and riders leave this phone (they are in its cloud) */
 function signedIn(r){var prev=st.ownerUid;st.token=r.token;st.user=r.user;
   var wipe=prev&&prev!==r.user.id?CP.store.clearAll().catch(function(){}):Promise.resolve();
-  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;delete st.ride}
+  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;st.segScan={};delete st.ride}
+    CP.teams.reset();
     st.ownerUid=r.user.id;CP.riders.init();save()})}
 function signOut(){var go=function(){api('/api/auth/logout',{method:'POST'}).catch(function(){});
     CP.riders.list().forEach(function(x){if(x.link&&x.link.tok){x.link.tok=null;x.link.lost=true}});
-    st.token=null;st.user=null;save();render()};
+    st.token=null;st.user=null;CP.teams.reset();save();render()};
   /* save the rides to the cloud first when we can */
   if(navigator.onLine){toast('Saving rides first…');Promise.race([CP.sync.run(),new Promise(function(ok){setTimeout(ok,8000)})]).then(go,go)}else go()}
 
@@ -184,12 +188,17 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
   addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 setTimeout(quietUpdateCheck,2500);
 
-CP.app={st:function(){return st},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:function(v){view=v;render()},fit:fit,choose:choose};
+CP.app={st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:function(v){view=v;render()},fit:fit,choose:choose};
 CP.ble.setup(function(){return CP.ride.cfg()},save);
 if(st.token){if(!st.ownerUid&&st.user)st.ownerUid=st.user.id;CP.riders.init();CP.riders.switchTo(st.rider)}
 /* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */
 var bleT;CP.ble.on(function(){clearTimeout(bleT);bleT=setTimeout(function(){if(st.token&&!CP.ride.active()&&(view==='settings'||view==='ride')&&$('#sheet').style.display!=='flex')render()},150)});
-render();afterReload();CP.ride.checkRecover();CP.ble.reconnect();
+/* an invite link (?join=CODE) opens the Join sheet on the Teams tab */
+(function(){try{var q=new URLSearchParams(location.search),c=(q.get('join')||'').toUpperCase();if(/^[A-Z0-9]{6}$/.test(c)){st.joinCode=c;save();view='teams';history.replaceState(null,'',location.pathname)}}catch(e){}})();
+/* a LiveTrack link (/l/<id>) shows only the live map, signed in or not */
+var lvm=/^\/l\/(l[a-f0-9]{16})$/.exec(location.pathname);
+if(lvm){CP.live.viewer($('#app'),lvm[1]);return}
+render();CP.family.fromLink();if(st.token){CP.strava.fromLink();CP.strava.resume()}afterReload();CP.ride.checkRecover();CP.ble.reconnect();if(st.token)CP.routes.prep();
 if(st.token)CP.sync.soon(1500);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&st.token)CP.sync.soon(1000)});addEventListener('online',function(){if(st.token)CP.sync.soon(1000)});
 window.__CP={APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};

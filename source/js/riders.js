@@ -9,7 +9,7 @@
   const PCOL = ['#2f9bff', '#ff9f1c', '#2ed47a', '#e879f9', '#ffd400', '#ff6b6b', '#22d3ee', '#a78bfa'];
   /* settings that belong to a rider: the ride screen keeps the current rider's copy in its settings */
   const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'alerts', 'wkId'];
-  const SYNCED = PERSONAL.concat(['c', 'goal', 'weekly', 'seen']);
+  const SYNCED = PERSONAL.concat(['c', 'goal', 'weekly', 'seen', 'ice']);
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   const st = () => A().st();
 
@@ -185,7 +185,7 @@
     sync.busy = (async () => {
       let ok = true;
       for (const acc of accounts()) { try { await syncAccount(acc); } catch (e) { ok = false; sync.err = String(e && e.message || e); } }
-      sync.dirty = false; sync.last = now(); sync.state = ok ? 'ok' : 'error'; if (ok) { s.lastSync = sync.last; } A().save(); paintLine();
+      sync.dirty = false; sync.last = now(); sync.state = ok ? 'ok' : 'error'; if (ok) { s.lastSync = sync.last; } A().save(); paintLine(); if (CP.teams) CP.teams.scanSoon(400);
       return ok;
     })().finally(() => { sync.busy = false; if (sync.again) { sync.again = false; sync.soon(200); } });
     return sync.busy;
@@ -204,8 +204,8 @@
       if (server[m.id]) { if (m.sync !== acc.uid) await mark(m.id, acc.uid); continue; }
       if (m.sync === acc.uid) { await CP.store.deleteRide(m.id); continue; }   // deleted on another phone
       const r = await CP.store.getRide(m.id); if (!r) continue;
-      const body = Object.assign({}, r); delete body.sync;
-      const meta = CP.store.metaOf(body); delete meta.sync; meta.who = acc.owner ? (r.who || 'me') : 'me'; meta.whoName = acc.owner ? name(get(r.who || 'me')) : '';
+      const body = Object.assign({}, r); delete body.sync; delete body.syncAt;
+      const meta = CP.store.metaOf(body); delete meta.sync; delete meta.syncAt; meta.who = acc.owner ? (r.who || 'me') : 'me'; meta.whoName = acc.owner ? name(get(r.who || 'me')) : '';
       body.who = meta.who;
       const pk = await pack(body), j = await call('/api/me/rides/' + encodeURIComponent(m.id), { method: 'PUT', body: JSON.stringify({ m: meta, d: pk.d }) }, acc.tok);
       if (j.ok) await mark(m.id, acc.uid); else if (j._status === 401) return;
@@ -226,11 +226,11 @@
       if (++n > 40) { sync.again = true; break; }
       const g = await call('/api/me/rides/' + encodeURIComponent(x.id), {}, acc.tok); if (typeof g.d !== 'string') continue;
       let r; try { r = await unpack(g.d, g.d[0] === '{' ? 0 : 1); } catch (e) { continue; }
-      r.who = who; r.sync = acc.uid; await CP.store.putRide(r);
+      r.who = who; r.sync = acc.uid; r.syncAt = clock(); await CP.store.putRide(r);
     }
     await settings(acc);
   }
-  function mark(id, uid) { return CP.store.getRide(id).then(r => { if (r && r.sync !== uid) { r.sync = uid; return CP.store.putRide(r); } }); }
+  function mark(id, uid) { return CP.store.getRide(id).then(r => { if (r && r.sync !== uid) { r.sync = uid; r.syncAt = clock(); return CP.store.putRide(r); } }); }
   const pick = r => { const o = {}; SYNCED.forEach(k => { if (r[k] !== undefined) o[k] = clone(r[k]); }); return o; };
   function take(r, o) { SYNCED.forEach(k => { if (o[k] !== undefined) r[k] = clone(o[k]); }); if (r.id === cur()) load(r); r._h = hashOf(r); }
   /* settings: the newest copy of each rider wins */

@@ -154,7 +154,7 @@
       { id: 'cn', name: 'Ride ' + Math.max(2, Math.round(avg('n')) + 1) + ' times this week', want: Math.max(2, Math.round(avg('n')) + 1), have: cur.n, u: '' },
       { id: 'clong', name: 'One ride of ' + r5(Math.max(20, Math.max(...past.map(w => w.long)) / 1000 * 1.1)) + ' km', want: r5(Math.max(20, Math.max(...past.map(w => w.long)) / 1000 * 1.1)), have: cur.long / 1000, u: 'km' },
       { id: 'cclimb', name: 'Climb ' + Math.max(200, Math.round(avg('asc') * 1.1 / 50) * 50) + ' m this week', want: Math.max(200, Math.round(avg('asc') * 1.1 / 50) * 50), have: cur.asc, u: 'm' },
-      { id: 'ctime', name: 'Ride ' + Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2) + ' hours this week', want: Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2), have: cur.time / 3600000, u: 'h' }
+      { id: 'ctime', name: (h => 'Ride ' + h + (h === 1 ? ' hour' : ' hours') + ' this week')(Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2)), want: Math.max(1, Math.round(avg('time') / 3600000 * 1.1 * 2) / 2), have: cur.time / 3600000, u: 'h' }
     ];
     /* three a week, a different mix each week */
     const pick = every ? all : [0, 1, 2, 3, 4].map(i => all[(i + wn) % 5]).slice(0, 3);

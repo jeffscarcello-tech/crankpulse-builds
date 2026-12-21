@@ -161,8 +161,10 @@
   /* ---------- Trophies ---------- */
   function trophies(el, rides) {
     const list = G().achieve(rides), got = list.filter(a => a.tier).length;
-    el.innerHTML = '<div class="card"><h2>Trophies</h2><p>' + got + ' of ' + list.length + ' earned. Each has six levels: ' + G().TIERS.join(', ') + '.</p></div><div class="trg">' +
-      list.map(a => '<button class="tro t' + a.tier + '" data-a="' + a.id + '"><span class="ti" aria-hidden="true">' + a.icon + '</span><b>' + U.esc(a.name) + '</b><small>' + (a.tierName || 'Not yet') + '</small>' + pbar(a.pct) + '<small class="tv">' + (a.next == null ? 'Top level!' : fmtU(a.v, a.u, a.d) + ' / ' + fmtU(a.next, a.u, a.d)) + '</small></button>').join('') + '</div>';
+    const xp = CP.segs.xp(rides), lv = CP.segs.level(xp);
+    el.innerHTML = '<div class="card xpc"><div class="xph"><span class="lvl" aria-hidden="true">' + lv.level + '</span><div class="l"><b>Level ' + lv.level + '</b><small class="dim">' + U.int(xp) + ' XP · ' + U.int(lv.to - xp) + ' more to level ' + (lv.level + 1) + '</small></div></div>' + pbar((xp - lv.from) / (lv.to - lv.from)) + '<p class="dim" style="font-size:13px;margin:6px 0 0">XP: 10 a ride, 1 a km, 1 per 10 m climbed, 20 a workout, 50 an FTP test.</p></div>' +
+      '<div class="card"><h2>Trophies</h2><p>' + got + ' of ' + list.length + ' earned. Each has six levels: ' + G().TIERS.join(', ') + '.</p></div><div class="trg">' +
+      list.map(a => '<button class="tro t' + a.tier + '" data-a="' + a.id + '"><span class="ti" aria-hidden="true">' + a.icon + '</span><b>' + U.esc(a.name) + '</b>' + (a.tierName ? '<small>' + a.tierName + '</small>' : '<small class="lk">🔒 ' + U.esc(a.how) + '</small>') + pbar(a.pct) + '<small class="tv">' + (a.next == null ? 'Top level!' : fmtU(a.v, a.u, a.d) + ' / ' + fmtU(a.next, a.u, a.d)) + '</small></button>').join('') + '</div>';
     $$('.tro', el).forEach(b => { b.onclick = () => { const a = list.find(x => x.id === b.dataset.a), def = G().ACH.find(x => x.id === a.id);
       A().sheet('<h3>' + a.icon + ' ' + U.esc(a.name) + '</h3><p class="dim">' + U.esc(a.how) + ': ' + fmtU(a.v, a.u, a.d) + '</p><div class="list">' + def.tiers.map((v, i) => '<div class="item"><span class="l"><b>' + G().TIERS[i] + '</b></span><span class="r">' + fmtU(v, a.u, a.d) + (a.tier > i ? ' ✓' : '') + '</span></div>').join('') + '</div><p></p><button class="btn pri" id="toOk">Done</button>');
       $('#toOk').onclick = A().closeSheet; }; });

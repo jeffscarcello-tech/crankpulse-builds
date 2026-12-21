@@ -32,7 +32,7 @@ export async function startSite(opts = {}) {
   const server = http.createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
     const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const r = new Request('http://localhost' + req.url, { method: req.method, headers: Object.assign({ 'CF-Connecting-IP': req.headers['x-test-ip'] || '1.1.1.1' }, req.headers), body: ['GET', 'HEAD'].includes(req.method) ? undefined : body, duplex: 'half' });
+    const r = new Request('http://' + (req.headers.host || 'localhost') + req.url, { method: req.method, headers: Object.assign({ 'CF-Connecting-IP': req.headers['x-test-ip'] || '1.1.1.1' }, req.headers), body: ['GET', 'HEAD'].includes(req.method) ? undefined : body, duplex: 'half' });
     try { const out = await loader.fetch(r, env, { waitUntil() {} }); res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer())); }
     catch (e) { res.writeHead(500); res.end(String(e && e.stack || e)); }
   });

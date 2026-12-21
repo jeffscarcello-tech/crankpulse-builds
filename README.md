@@ -9,6 +9,11 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 20 2026, cp-20261220d (v0.2.2): logo 2B chosen by Jeff (tyre with tread, spokes, heartbeat line).
 - Dec 20 2026, cp-20261220e (v0.3): Bluetooth sensors (heart rate, speed/cadence, power), FTMS smart trainer (ERG, resistance, slope), power and heart-rate fields, workouts and builder, FTP tests, suggested workout (step 4).
 - Dec 20 2026, cp-20261220f (v0.4), loader c2: riders on one phone with optional linked accounts, rides saved to the cloud per account, Progress tab with goals, fitness and trophies (step 5).
+- Dec 20 2026, cp-20261220g (v0.5), loader c3: Teams tab (invite codes and links, feed with kudos and comments, leaderboards, challenges, segments with crowns), XP and levels (step 6).
+- Dec 21 2026, cp-20261221a (v0.6), loader c4: routes (import, draw, round trip), turn-by-turn, ClimbPro, trainer slope from a route, LiveTrack, group ride, shared hazards, crash detection with email alerts (step 7).
+- Dec 21 2026, cp-20261221b (v0.6.1), loader c5: routes and reroutes follow roads (openrouteservice), road loops, push alerts on family phones, loud-email tip.
+- Dec 21 2026, cp-20261221c (v0.7), loader c6: logo in the top bar, Strava upload (connect, send on save, waiting rides, History status), TrainingPeaks application draft (step 8).
+- Dec 21 2026, cp-20261221e (v0.7.2), loader c6: step 9 full test pass (3-rider trophy race, phone change, every screen, every button, tap size and contrast); fixes for a map error, toast blocking taps, night contrast, 44 pt ride buttons.
 
 ## How it works
 - `source/index.html` is the whole app (inline CSS and JS). `source/sw.js` is the offline service worker (cache `crankpulse-<build>`).
@@ -18,12 +23,20 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Cloud backup: `/api/me/backup` (PUT/GET, 1.9 MB). Manual install page: `/admin` (password secret, 10 tries per 15 min per address).
 - Sensors: `js/gatt.js` reads the standard Bluetooth messages and writes FTMS trainer commands (pure bytes). `js/ble.js` pairs, reconnects and picks the best source per reading; its transport (Web Bluetooth now, a native plugin in the App Store app) is the only radio code. `js/training.js` has zones, the workout library and player, FTP maths and training load. `js/coach.js` is their screens.
 - Riders and sync: `js/riders.js` (riders, Who is riding, link by email code, and the sync of rides and settings per account). `js/goals.js` is the pure goals/plan/trophy logic; `js/progress.js` is the Progress tab.
+- Teams: `js/teams.js` is the Teams tab, Make a segment, and the segment check of this phone's rides (per account, only rides synced since the last check). `js/segments.js` is the pure logic: cut a segment from a ride, match a segment in a ride, XP and levels (same sums as the server).
+- Routes and navigation: `js/nav.js` is the pure logic (read GPX/TCX/FIT, turns, climbs, follow the route, off course). `js/routes.js` is the Routes screens (stored in IndexedDB `routes`). `js/guide.js` runs a route during a ride (turn and ClimbPro pages, voice, trainer slope indoors).
+- LiveTrack and group ride: `js/live.js`. `/api/live` keeps the ride's latest points, messages and team places; the family link `/l/<id>` shows the viewer without sign-in. Queue on the phone, checked every 10 s (60 s after errors).
+- Crash detection: `js/safety.js` (detector, countdown, emergency contacts stored on the rider as `ice`). `/api/alert` emails the contacts through Resend.
+- Roads: `/api/route` (sign-in needed) calls openrouteservice at api.heigit.org with the secret `ORS_KEY` and returns points, turns with street names and waypoint positions. `nav.road()` turns that into a route; `routes.js` (builder, loops) and `guide.js` (way back when off course) call it, and fall back to straight lines.
+- Family alerts: `js/family.js` (rider code, Get alerts with a code, manage). `/api/watch/...` (key, code, list, remove, join, test, leave, check) stores push subscriptions in `watchers`; `/api/alert` pushes to them as well as emailing (Web Push, aes128gcm + VAPID, made with WebCrypto in the Worker; keys `VAPID_PUBLIC`/`VAPID_PRIVATE`). `sw.js` shows the push and opens its link.
+- Strava: `js/strava.js` (Settings card, Send to Strava on the Save sheet, History status, waiting rides in localStorage `cp-strava-q`). `/api/strava/...` and `/strava/done` / `/strava/hook` in the loader; tokens only in D1; secrets `STRAVA_ID`, `STRAVA_SECRET`. The service worker leaves `/strava/` to the server.
+- `build.mjs` writes app.json as plain ASCII (\u escapes) so the updater's 50,000-character parts never split a character.
 - Report a problem: Settings opens a box, then a pre-filled email to the support address with the build and phone details, no personal data.
 
 ## Tests
 - `node source/tests/server.test.mjs` (Node 22; uses `node:sqlite` as a D1 stand-in).
-- `node source/tests/recorder.test.mjs`, `export.test.mjs`, `sensors.test.mjs`, `goals.test.mjs` (export and sensors need `/tmp/fittest` with `@garmin/fitsdk` and `@xmldom/xmldom`).
-- `NODE_PATH=$(npm root -g) node source/tests/browser/ride.test.mjs`, `sensors.test.mjs` and `riders.test.mjs` (fake GPS, a fake Bluetooth radio, several phones).
+- `node source/tests/recorder.test.mjs`, `export.test.mjs`, `sensors.test.mjs`, `goals.test.mjs`, `segments.test.mjs`, `nav.test.mjs`, `safety.test.mjs` (export and sensors need `/tmp/fittest` with `@garmin/fitsdk` and `@xmldom/xmldom`).
+- `NODE_PATH=$(npm root -g) node source/tests/browser/ride.test.mjs`, `sensors.test.mjs`, `riders.test.mjs`, `teams.test.mjs`, `nav.test.mjs`, `roads.test.mjs`, `strava.test.mjs`, `step9.test.mjs`, `buttons.test.mjs`, `tour.mjs` (every screen, sizes, themes, notch; screenshots in /tmp/cp-shots/tour), `a11y.mjs` (tap size, names, contrast) and `logoshot.mjs` (fake GPS, a fake Bluetooth radio, several phones).
 - `NODE_PATH=$(npm root -g) node source/tests/browser/app.test.mjs` (Playwright; needs a second build at `/tmp/cp-dist2`: `CP_OUT=/tmp/cp-dist2 CP_BUILD=cp-test-b CP_LABEL=0.2test node source/build.mjs`).
 
 ## Release steps

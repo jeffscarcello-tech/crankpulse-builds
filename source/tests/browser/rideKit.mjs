@@ -21,7 +21,7 @@ export async function openPhone(browser, site, state, w, h, extra = {}) {
   await ctx.addInitScript(s => { if (!localStorage.getItem('cp_state')) localStorage.setItem('cp_state', s); }, JSON.stringify(state));
   // OpenStreetMap tiles are not reachable from the test machine: answer them with a plain tile so the map draws
   await ctx.route(/tile\.openstreetmap\.org/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==', 'base64') }));
-  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e) + (process.env.CP_STACK ? ' @ ' + (e.stack || '').split('\n').slice(0, 6).join(' | ') : ''))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   return { ctx, page, errs };
 }
 

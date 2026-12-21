@@ -11,7 +11,7 @@ if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
 if (/['"]/.test(label)) throw new Error('no quotes in label');
 const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
-const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'app'];
+const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'segments', 'teams', 'nav', 'routes', 'guide', 'live', 'safety', 'family', 'strava', 'app'];
 const js = MODULES.map(m => read('js/' + m + '.js')).join('\n');
 if (/<\/script/i.test(js)) throw new Error('script end tag inside js');
 const html = sub(read('index.html').replace('/*__JS__*/', () => js)), sw = sub(read('sw.js')), svg = read('icon.svg');
@@ -29,6 +29,10 @@ const manifest = JSON.stringify({ name: 'CrankPulse', short_name: 'CrankPulse', 
 const app = { app: 'crankpulse', build, label, html, sw, manifest, icon_svg: svg, i192: await png(192), i512: await png(512, true), apple: await png(180, true),
   files: { '/leaflet.js': { type: 'application/javascript; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.js')).toString('base64') }, '/leaflet.css': { type: 'text/css; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.css')).toString('base64') } } };
 await browser.close();
-fs.writeFileSync(path.join(out, 'app.json'), JSON.stringify(app));
+/* plain ASCII only (other characters as \uXXXX): the updater stores the file in 50,000-character parts, and an emoji cut
+   in half at a part boundary would make its read-back check fail and the install be refused */
+const asciiJson = JSON.stringify(app).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+if (JSON.stringify(JSON.parse(asciiJson)) !== JSON.stringify(app)) throw new Error('app.json escape check failed');
+fs.writeFileSync(path.join(out, 'app.json'), asciiJson);
 fs.writeFileSync(path.join(out, 'build.txt'), build + '\n');
 console.log('built', build, label, JSON.stringify(app).length, 'bytes');

@@ -16,7 +16,7 @@
   }
   const pagesFor = p => (S().pages[p] && S().pages[p].length ? S().pages[p] : CP.defaultPages(p, S().sensors.length > 0));
   /* the pages of the ride in progress: the workout and trainer pages come first when they apply */
-  const ridePages = () => (R.wk ? [{ t: 'workout' }] : []).concat(S().sensors.some(x => x.kind === 'trainer') ? [{ t: 'trainer' }] : []).concat(pagesFor(profile()));
+  const ridePages = () => (R.wk ? [{ t: 'workout' }] : []).concat(CP.guide ? CP.guide.pages() : []).concat(S().sensors.some(x => x.kind === 'trainer') ? [{ t: 'trainer' }] : []).concat(pagesFor(profile()));
   const R = { who: null, wk: null, rng: {}, rec: null, watch: null, gps: { state: 'idle', acc: null }, ticker: null, wake: null, pg: 0, map: null, cells: [], al: {}, lastSave: 0, lastElev: 0, scrollT: null, mounted: false, recover: null, ctlKey: '', sunAt: 0, sun: null, battery: null, touchT: 0, hiddenAt: 0, profile: null, mapN: 0 };
   const GPS_PROFILE = p => CP.profiles[p].gps !== false;
 
@@ -39,6 +39,7 @@
     if (!R.rec) R.rec = newRec();
     const n = R.rec.points.length; R.rec.fix(f);
     if (R.map) { R.map.setPos(f.lat, f.lon); if (R.rec.points.length > n) { const q = R.rec.points[R.rec.points.length - 1]; R.map.addPoint(q.lat, q.lon); } }
+    if (active()) { if (CP.guide) CP.guide.fix(f); if (CP.live) CP.live.fix(f); }
     paintGps();
   }
   function onErr(e) { R.gps = { state: e && e.code === 1 ? 'denied' : 'wait', acc: null }; paintGps(); }
@@ -74,6 +75,7 @@
   function pageHtml(p) {
     if (p.t === 'map') return '<div class="mapw"><div class="mapc" id="rMap"></div><div class="mapb"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button id="mRe" aria-label="Centre on me" hidden>◎</button></div></div>';
     if (p.t === 'workout') return CP.coach.workoutPage();
+    if (p.t === 'nav' || p.t === 'climb') return CP.guide.pageHtml(p);
     if (p.t === 'trainer') return CP.coach.trainerPage();
     if (p.t === 'elev') return '<div class="elw"><canvas class="elc"></canvas><div class="elt" id="rElT"></div></div>';
     return '<div class="grid g' + p.n + '">' + CP.cells(p).map(cellHtml).join('') + '</div>';
@@ -89,7 +91,7 @@
   function mount(app) {
     const pages = ridePages();
     R.mapN = 0;
-    app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rClk" class="rclk"></span></div>' +
+    app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rLive" class="lpill" hidden></span><span id="rClk" class="rclk"></span><button id="rMore" class="rmore" aria-label="More">•••</button></div>' +
       '<div class="pages" id="rPages">' + pages.map((p, i) => '<section class="pg" data-i="' + i + '">' + pageHtml(p) + '</section>').join('') + '</div>' +
       '<div class="dots" id="rDots">' + pages.map((p, i) => '<button data-i="' + i + '" aria-label="Screen ' + (i + 1) + '" aria-current="' + (i === R.pg) + '"></button>').join('') + '</div>' +
       '<div class="ralert" id="rAlert" hidden></div><div class="row ctl" id="rCtl"></div></div>';
@@ -101,9 +103,10 @@
     pgs.addEventListener('pointerdown', () => { R.touchT = now(); });
     $$('#rDots button').forEach(b => { b.onclick = () => { R.touchT = now(); pgs.scrollTo({ left: +b.dataset.i * pgs.clientWidth, behavior: 'smooth' }); }; });
     $('#rAlert').onclick = () => { $('#rAlert').hidden = true; };
+    $('#rMore').onclick = () => CP.guide.moreSheet();
     const mc = $('#rMap');
     if (mc) {
-      CP.map.create(mc, {}).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon);
+      CP.map.create(mc, {}).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.live) CP.live.onMap(m);
         m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; };
         $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
     }
@@ -118,7 +121,7 @@
   }
   function unmount() {
     clearInterval(R.ticker); clearInterval(R.scrollT); R.ticker = R.scrollT = null; R.mounted = false;
-    if (R.map) { R.map.destroy(); R.map = null; } R.cells = [];
+    if (R.map) { if (CP.guide) CP.guide.offMap(R.map); if (CP.live) CP.live.offMap(R.map); R.map.destroy(); R.map = null; } R.cells = [];
   }
   function ctx(t) {
     const f = R.rec.lastFix;
@@ -133,6 +136,7 @@
     workoutTick(v, t); driveTrainer();
     const c = ctx(t);
     CP.coach.paintWorkout(v, R.wkAt); CP.coach.paintTrainer(v);
+    if (CP.guide) CP.guide.tick(v); if (CP.live) CP.live.tick(v); if (CP.safety && active()) CP.safety.tick(v, t);
     R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
     const st = $('#rSt'); if (st) { st.textContent = STAT[v.status] || ''; st.className = 'rstat ' + v.status; }
     const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
@@ -178,7 +182,7 @@
     if (a && !a.done && c.mode === 'erg') { if (a.watts != null) tr.set('erg', a.watts); else tr.set('level', c.level); return; }
     tr.set(c.mode, c.mode === 'erg' ? c.erg : c.mode === 'level' ? c.level : (CP.ride.simGrade ? CP.ride.simGrade() : c.sim));
   }
-  function fire(msg) { const e = $('#rAlert'); if (!e) return; e.textContent = msg; e.hidden = false; if (S().sound) beep(3); buzz(); clearTimeout(R.alT); R.alT = setTimeout(() => { e.hidden = true; }, 8000); }
+  function fire(msg, n) { const e = $('#rAlert'); if (!e) return; e.textContent = msg; e.hidden = false; if (S().sound) beep(n == null ? 3 : n); buzz(); clearTimeout(R.alT); R.alT = setTimeout(() => { e.hidden = true; }, 8000); }
   function paintCtl() {
     const s = R.rec.status, key = s === 'recording' ? 'rec' : 'pau'; if (key === R.ctlKey) return; R.ctlKey = key;
     $('#rCtl').innerHTML = '<button class="btn' + (key === 'pau' ? ' pri' : '') + '" id="cP">' + (key === 'rec' ? 'Pause' : 'Resume') + '</button><button class="btn" id="cL">Lap</button><button class="btn" id="cB">Bell</button><button class="btn bad" id="cS">Stop</button>';
@@ -203,27 +207,36 @@
     const p = S().profile; R.profile = p; beep(0);
     const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null, p); R.rec.lastFix = pre || null; R.rec.profile = p;
     R.wk = newWorkout(S().wkId); R.wkAt = null; R.rng = {}; R.who = CP.riders.cur();
-    R.rec.start(now()); R.pg = 0; if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist(); A().render();
+    R.rec.start(now()); R.pg = 0; if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist();
+    extras(GPS_PROFILE(p), false); A().render();
+  }
+  /* the route, sharing and crash detection for this ride */
+  function extras(gps, again) {
+    if (CP.guide) CP.guide.begin(CP.routes && CP.routes.chosen(), { indoor: !gps });
+    if (CP.live) { if (again && A().st().live) CP.live.resume(); else CP.live.begin(); }
+    if (CP.safety) CP.safety.begin(gps);
   }
   function stopSheet() {
     const rec = R.rec; if (rec.status === 'recording') rec.pause(now(), 'manual');
     const v = rec.get(now()), short = v.distance < 100 && v.timer < 60000;
     A().sheet('<h3>End this ride?</h3><p class="dim">' + U.dist(v.distance) + ' km in ' + U.time(v.timer) + (short ? '. This ride is very short.' : '') + '</p><label for="rdName" class="dim">Name</label><input class="field" id="rdName" maxlength="60" value="' + U.esc(defaultName(rec)) + '">' +
-      '<button class="btn pri" id="sSave">Save ride</button><p></p><div class="row"><button class="btn" id="sRes">Keep riding</button><button class="btn bad" id="sDis">Discard</button></div>');
+      (CP.strava ? CP.strava.saveHtml(R.who || CP.riders.cur()) : '') + '<button class="btn pri" id="sSave">Save ride</button><p></p><div class="row"><button class="btn" id="sRes">Keep riding</button><button class="btn bad" id="sDis">Discard</button></div>');
     $('#sRes').onclick = () => { A().closeSheet(); rec.resume(now()); R.ctlKey = ''; persist(); tick(); };
-    $('#sSave').onclick = () => finish(($('#rdName').value || '').trim() || defaultName(rec));
+    if (CP.strava) CP.strava.bindSave();
+    $('#sSave').onclick = () => finish(($('#rdName').value || '').trim() || defaultName(rec), CP.strava ? CP.strava.saveChoice() : false);
     $('#sDis').onclick = () => { A().sheet('<h3>Discard this ride?</h3><p class="dim">The ride is deleted. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Go back</button><button class="btn bad" id="dYes">Discard</button></div>'); $('#dNo').onclick = stopSheet; $('#dYes').onclick = () => { A().closeSheet(); end(null); }; };
   }
   function defaultName(rec) { const h = new Date(rec.startT || now()).getHours(); return (h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night') + ' ' + CP.profiles[profile()].name + ' ride'; }
-  function finish(name) {
+  function finish(name, toStrava) {
     const rec = R.rec; rec.stop(now());
     const ride = rec.ride({ id: 'r' + rec.startT, name, who: R.who || CP.riders.cur(), profile: profile(), weightKg: S().weight, build: CP.build, workout: R.wk ? R.wk.w.name : null, workoutTest: R.wk && R.wk.w.test ? R.wk.w.test : null });
     /* time in each zone, for the Fitness page */
     const z = CP.goals.zoneSecs(ride.pws, ride.hrs, ride.ftp, ride.maxHr); ride.sum.pz = z.pz; ride.sum.hz = z.hz;
-    CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); CP.coach.afterRide(ride, () => CP.progress.afterRide(ride)); CP.sync.soon(500); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
+    CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); if (CP.strava) CP.strava.afterSave(ride, toStrava); CP.coach.afterRide(ride, () => CP.progress.afterRide(ride)); CP.sync.soon(500); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
   }
   function end(savedId) {
     const tr = CP.ble.trainer(); if (tr) tr.set('off', null);
+    if (CP.guide) CP.guide.end(); if (CP.live) CP.live.end(); if (CP.safety) CP.safety.end();
     unmount(); wakeOff(); clearTimeout(R.alT); R.wk = null; R.wkAt = null; R.who = null; const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre); R.rec.lastFix = pre || null; R.profile = null; R.ctlKey = '';
     CP.store.clearActive().catch(() => {}); R.recover = null;
     if (savedId) { A().toast('Ride saved'); CP.history.open(savedId); A().go('history'); } else { A().toast('Ride discarded'); A().go('ride'); }
@@ -244,8 +257,8 @@
   }
   function bindRecover() {
     const a = R.recover; if (!a) return;
-    $('#rcGo').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.who = a.who || CP.riders.cur(); R.recover = null; R.pg = 0; if (GPS_PROFILE(R.profile)) gpsOn(); wakeOn(); A().render(); };
-    $('#rcSave').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.who = a.who || CP.riders.cur(); R.recover = null; finish(defaultName(R.rec)); };
+    $('#rcGo').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.who = a.who || CP.riders.cur(); R.recover = null; R.pg = 0; if (GPS_PROFILE(R.profile)) gpsOn(); wakeOn(); extras(GPS_PROFILE(R.profile), true); A().render(); };
+    $('#rcSave').onclick = () => { R.rec = recoverRec(); R.profile = a.profile; R.who = a.who || CP.riders.cur(); R.recover = null; finish(defaultName(R.rec), !!(CP.strava && CP.strava.wants(R.who))); };
     $('#rcDis').onclick = () => { A().sheet('<h3>Discard the interrupted ride?</h3><p class="dim">It is deleted. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Go back</button><button class="btn bad" id="dYes">Discard</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { A().closeSheet(); R.recover = null; CP.store.clearActive().catch(() => {}); A().render(); }; };
   }
 
@@ -254,12 +267,13 @@
     const s = S();
     return (R.recover ? recoverHtml() : '') +
       '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
-      '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' + CP.coach.idleHtml() +
+      '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
+      '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + '</div></div>' + CP.coach.idleHtml() +
       '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
   }
   function bindIdle() {
     $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
-    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle();
+    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); CP.live.bindIdle();
     if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
   }
   function leave() { if (!active()) gpsOff(); }
@@ -352,5 +366,5 @@
   root.addEventListener('resize', () => { if (R.mounted) { setTimeout(() => { fitAll(); if (R.map) R.map.invalidate(); const pgs = $('#rPages'); if (pgs) pgs.scrollLeft = R.pg * pgs.clientWidth; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, R.rec.dist); }, 80); } });
   try { if (navigator.getBattery) navigator.getBattery().then(b => { R.battery = b.level; b.addEventListener('levelchange', () => { R.battery = b.level; }); }).catch(() => {}); } catch (e) {}
 
-  CP.ride = { cfg: S, defaults: () => JSON.parse(JSON.stringify(DEFAULTS)), workout: () => R.wk, driveTrainer, active, mount, unmount, idleHtml, bindIdle, leave, checkRecover, settingsHtml, bindSettings, gpsOff, tick, state: () => R, beep };
+  CP.ride = { cfg: S, defaults: () => JSON.parse(JSON.stringify(DEFAULTS)), workout: () => R.wk, driveTrainer, active, mount, unmount, idleHtml, bindIdle, leave, checkRecover, settingsHtml, bindSettings, gpsOff, tick, state: () => R, beep, alert: fire };
 })(typeof window !== 'undefined' ? window : globalThis);
