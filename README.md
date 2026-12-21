@@ -14,11 +14,12 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 21 2026, cp-20261221b (v0.6.1), loader c5: routes and reroutes follow roads (openrouteservice), road loops, push alerts on family phones, loud-email tip.
 - Dec 21 2026, cp-20261221c (v0.7), loader c6: logo in the top bar, Strava upload (connect, send on save, waiting rides, History status), TrainingPeaks application draft (step 8).
 - Dec 21 2026, cp-20261221e (v0.7.2), loader c6: step 9 full test pass (3-rider trophy race, phone change, every screen, every button, tap size and contrast); fixes for a map error, toast blocking taps, night contrast, 44 pt ride buttons.
+- Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works
 - `source/index.html` is the whole app (inline CSS and JS). `source/sw.js` is the offline service worker (cache `crankpulse-<build>`).
 - `node source/build.mjs` writes `dist/app.json` + `dist/build.txt` (needs Playwright for the PNG icons). Copy them to `test/` and push.
-- Updates: push to `test/` -> GitHub webhook -> `crankpulse-updater` copies the file into D1 -> `crankpulsetest` (the loader) serves it. Phones see "A new version is ready" and tap Update now. The server decides what the newest build is (`/api/health`), not the service worker.
+- Updates: push to `test/` (or `live/` after Jeff's yes) -> GitHub webhook -> `crankpulse-updater` copies the file into D1 -> `crankpulsetest` (the loader) serves it. Phones see "A new version is ready" and tap Update now. The server decides what the newest build is (`/api/health`), not the service worker.
 - Sign-in: `/api/auth/start` (emails a 6-digit code, 10 min, 5 tries) and `/verify` (returns a token, newest 5 phones kept). Mail goes through `RESEND_API_KEY` + `MAIL_FROM` or an `EMAIL` binding. `DEV_CODES=1` (test site only) shows the code on screen when no mail is set up.
 - Cloud backup: `/api/me/backup` (PUT/GET, 1.9 MB). Manual install page: `/admin` (password secret, 10 tries per 15 min per address).
 - Sensors: `js/gatt.js` reads the standard Bluetooth messages and writes FTMS trainer commands (pure bytes). `js/ble.js` pairs, reconnects and picks the best source per reading; its transport (Web Bluetooth now, a native plugin in the App Store app) is the only radio code. `js/training.js` has zones, the workout library and player, FTP maths and training load. `js/coach.js` is their screens.

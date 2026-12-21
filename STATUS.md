@@ -7,7 +7,7 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221e (v0.7.2)** pushed Dec 21, installed (health checked) | **c6** (SHA-256 eb00e112…) uploaded Dec 21, bindings kept, no cron | `/api/health` |
-| Live | not set up | n/a | n/a | n/a |
+| Live | https://crankpulse.shotpulse.app | **cp-20261221e (v0.7.2)** pushed Dec 21, installed (health checked) | **c6** (same SHA-256 eb00e112… as test), no workers.dev address | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d591…, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
@@ -17,7 +17,7 @@ Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u1, SHA-256 14f3d
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.7.3 for fixes, 0.8 for new features. Loader: c7 next.
+App: cp-<date><letter>, label 0.7.3 for fixes, 0.8 for new features. Loader: c7 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -105,6 +105,13 @@ Everything on the brief's test list, on this machine (Playwright, Chromium at ph
 Fixed by this pass: (1) a page error when you leave a ride screen while its map is still zooming; (2) a message at the bottom ("Glad you are OK") could block a tap on the Save button under it; (3) night theme grey text was too faint (3.0:1, now 4.7:1); (4) the ride screen's ••• button and page dots were smaller than a fingertip (now 44 pt); (5) "Ride 1 hours" now says "1 hour".
 Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy with real sensors), real crash detection by a fall, push alerts on a second real phone, iPhone's own larger text setting (web pages use fixed sizes), real Strava and TrainingPeaks.
 
+## Live site (Dec 21 2026, after Jeff's yes)
+- Address https://crankpulse.shotpulse.app (a Worker custom domain on the shotpulse.app zone; ShotPulse's own records and Workers unchanged).
+- Worker `crankpulse`: loader c6, byte-identical to the tested test loader. Bindings: DB (D1 `crankpulse` 2c36130c-f0ce-4db0-a03c-efdcc44dd5b6, its own data, empty at start), MAIL_FROM `CrankPulse <crankpulse@shotpulse.app>`, RESEND_API_KEY (new send-only key "CrankPulse live (send only)", shotpulse.app only), VAPID_PUBLIC/VAPID_PRIVATE (a new pair just for live). No DEV_CODES, no ADMIN_PASSWORD (the manual-install admin page refuses every password), no workers.dev address. ORS_KEY: waiting for Jeff.
+- Updater `crankpulse-updater` u2: installs `test/` into the test database and `live/` into the live database (each only its own; server test checks both). Bindings kept: HOOK_SECRET, TEST_DB, plus LIVE_DB; 5-minute cron kept.
+- Shipping live from now on: push the tested build to `test/`, check, then copy the same two files to `live/` only after Jeff says yes.
+- Checked on the real live site: health shows cp-20261221e, 0.7.2, c6, email and push on, updater u2 "installed cp-20261221e"; the page loads at 393 and 1280 px with no errors and the service worker; a real sign-in code reached jeffscarcello@gmail.com (inbox, Updates tab, from CrankPulse <crankpulse@shotpulse.app>, subject "Your CrankPulse code: NNNNNN") and signing in with it worked; no test code is returned. Slip: one check also sent a sign-in request to nobody-test@example.invalid (an address that cannot receive mail).
+
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.
 2. Support address for Report a problem: currently support@shotpulse.app (copied from StrokePulse). Confirm or change.
@@ -112,7 +119,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 3b. Trainer test: install Bluefy (free, App Store), open the test site in it, sign in, Settings, Sensors, Add a sensor, Smart trainer. Then Indoor, Workout, Ramp FTP test or Sweet spot. Tell me the trainer's make and model.
 4. Google Maps: a website-restricted key if you want the Google map instead of OpenStreetMap.
 5. Real web address (for example crankpulse.app, $8.20/yr) is a later decision; nothing bought. The test address ends in .jeffscarcello.workers.dev (account-wide).
-6. Live site: not set up. Needs your yes.
+6. Live site: DONE (Dec 21, Jeff's yes) at https://crankpulse.shotpulse.app. Still to do by Jeff: add ORS_KEY to the live Worker `crankpulse` (Cloudflare, Workers, crankpulse, Settings, Variables and Secrets, add Secret ORS_KEY, same openrouteservice key as the test site). Until then live routes use straight lines, not roads.
 7. Road routing: DONE (openrouteservice, Jeff's free HeiGIT key, Dec 21).
 8. Text-message alerts: Jeff said no (costs money). Push alerts to family phones plus the loud-email tip instead (v0.6.1).
 9. Try crash detection (Settings, Safety, Test alert) and LiveTrack on your iPhone.
@@ -122,10 +129,11 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 
 ## Resources (CrankPulse owns only these)
 - D1 `crankpulsetest` (69ae38b8-9a7a-4abb-812d-0416bfa0878f). Workers `crankpulsetest` (loader c6: DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM, ORS_KEY, VAPID_PUBLIC, VAPID_PRIVATE; STRAVA_ID and STRAVA_SECRET to come) and `crankpulse-updater` (TEST_DB, HOOK_SECRET, cron */5).
+- Live: D1 `crankpulse` (2c36130c-f0ce-4db0-a03c-efdcc44dd5b6), Worker `crankpulse` (loader c6), custom domain crankpulse.shotpulse.app, Resend key "CrankPulse live (send only)". Updater `crankpulse-updater` is u2.
 - Repo `jeffscarcello-tech/crankpulse-builds` (public, branch main). Webhook to the updater is on.
-- Claude cloud environment "CrankPulse" (allows the test site and updater addresses only).
+- Claude cloud environment "CrankPulse" (allows the test site, updater and crankpulse.shotpulse.app).
 - HeiGIT account (Jeff's, free Basic key) for openrouteservice.
-- StrokePulse: only read. Nothing of it changed.
+- StrokePulse and ShotPulse: only read; nothing of theirs changed (the shotpulse.app zone got one new CrankPulse address; ShotPulse's records, Workers and Resend key untouched).
 
 ## Parked ideas
 Real domain, App Store (Capacitor), Apple Health.
