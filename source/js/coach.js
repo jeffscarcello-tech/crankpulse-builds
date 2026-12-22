@@ -18,7 +18,9 @@
     const s = S();
     return '<div class="card"><h2>Sensors</h2>' + (B().available() ? '' : '<p class="dim" style="font-size:14px">To pair Bluetooth sensors on iPhone, open CrankPulse in the free <b>Bluefy</b> browser (App Store). Safari cannot use Bluetooth. The App Store version of CrankPulse will pair them directly.</p>') +
       '<div class="list" id="snList">' + sensorRows() +
-      '<button class="item" id="snAdd"><span class="l"><b>Add a sensor</b><small>Heart rate, speed/cadence, power meter, smart trainer</small></span><span class="r">+</span></button>' +
+      '<button class="item" id="snAdd"><span class="l"><b>Add a sensor</b><small>Heart rate, speed/cadence, power meter, smart trainer, bike radar</small></span><span class="r">+</span></button>' +
+      (CP.radar && CP.radar.device() ? '<button class="item" id="snRadar"><span class="l"><b>Bike radar</b><small>Beeps and the strip on the ride screen</small></span></button>' : '') +
+      '<button class="item" id="snGear"><span class="l"><b>Gears</b><small>Show your gear from speed and cadence</small></span><span class="r">' + (CP.radar ? CP.radar.gearLabel() : '') + '</span></button>' +
       '<button class="item" id="snWheel"><span class="l"><b>Wheel size</b><small>For a wheel speed sensor</small></span><span class="r">' + s.wheel + ' mm</span></button>' +
       '<button class="item" id="snBuy"><span class="l"><b>Which sensors to get</b><small>What works with CrankPulse</small></span></button></div></div>';
   }
@@ -27,6 +29,8 @@
     $$('button[data-fx]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.fx); A().sheet('<h3>Forget ' + U.esc(d ? d.name : 'sensor') + '?</h3><p class="dim">You can pair it again any time.</p><div class="row"><button class="btn" id="fxNo">Keep</button><button class="btn bad" id="fxYes">Forget</button></div>'); $('#fxNo').onclick = A().closeSheet; $('#fxYes').onclick = () => { B().forget(b.dataset.fx); A().closeSheet(); A().render(); }; }; });
     $$('button[data-cn]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.cn); if (!d || d.state === 'on') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { A().toast(ok ? d.name + ' connected' : 'Could not connect. Is it awake and nearby?', 3500); A().render(); }).catch(() => A().render()); }; });
     $('#snAdd').onclick = addSensor;
+    if ($('#snRadar')) $('#snRadar').onclick = () => CP.radar.settingsSheet();
+    $('#snGear').onclick = () => CP.radar.gearSheet();
     $('#snWheel').onclick = () => A().choose('Wheel size', [['2105', '700 x 25c road (2105 mm)'], ['2096', '700 x 23c (2096 mm)'], ['2136', '700 x 28c (2136 mm)'], ['2155', '700 x 32c (2155 mm)'], ['2205', '700 x 40c gravel (2205 mm)'], ['2234', '29 x 2.1 MTB (2234 mm)'], ['2186', '27.5 x 2.25 MTB (2186 mm)'], ['2068', '26 x 2.1 (2068 mm)'], ['1953', '24 inch (1953 mm)'], ['1615', '20 inch (1615 mm)']], String(S().wheel), v => { S().wheel = +v; done(); });
     $('#snBuy').onclick = () => A().sheet('<h3>Sensors that work with CrankPulse</h3><p class="dim">Anything that uses standard Bluetooth works. Good choices:</p>' +
       '<p><b>Heart rate strap</b><br>Garmin HRM-Dual, Wahoo TICKR or Polar H10.</p><p><b>Speed and cadence</b><br>Wahoo RPM set or Garmin Speed Sensor 2 + Cadence Sensor 2.</p><p><b>Power meter</b> (later)<br>Pedals or a crank arm with Bluetooth.</p>' +

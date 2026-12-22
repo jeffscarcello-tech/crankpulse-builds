@@ -100,7 +100,7 @@ async function layout(page, label) {
 /* a fake Bluetooth radio with four devices: heart-rate strap, power meter, speed/cadence sensor and an FTMS smart trainer.
    The test moves the clock and calls __bt.tick() to make every connected device send a reading. */
 export const BT_INIT = () => {
-  const S = { hr: 0x180d, csc: 0x1816, cp: 0x1818, ftms: 0x1826, batt: 0x180f };
+  const S = { hr: 0x180d, csc: 0x1816, cp: 0x1818, ftms: 0x1826, batt: 0x180f, radar: '6a4e3200-667b-11e3-949a-0800200c9a66' }, RCARS = '6a4e3203-667b-11e3-949a-0800200c9a66';
   const bt = window.__bt = { requests: [], writes: [], log: [], hr: 140, pwr: 200, cad: 90, wheelRps: 3.5, bal: 49, erg: null, level: null, grade: null, controlled: false, quiet: {}, refuse: {}, answer: true };
   const view = a => new DataView(new Uint8Array(a).buffer);
   function Chr(dev, uuid) { this.dev = dev; this.uuid = uuid; this.l = []; this.notifying = false; }
@@ -129,8 +129,10 @@ export const BT_INIT = () => {
   Dev.prototype.addEventListener = function (n, f) { this.l.push(f); };
   Dev.prototype.removeEventListener = function (n, f) { this.l = this.l.filter(x => x !== f); };
   Dev.prototype.drop = function () { this.gatt.connected = false; this.l.forEach(f => f({})); };
-  bt.devs = { strap: new Dev('strap', 'TICKR 1234', [S.hr], 87), pm: new Dev('pm', 'Assioma 55', [S.cp], 64), rpm: new Dev('rpm', 'RPM Speed', [S.csc], 91), kickr: new Dev('kickr', 'KICKR CORE 9F', [S.ftms, S.cp], 100) };
-  const pick = svc => ({ 0x180d: 'strap', 0x1818: 'pm', 0x1816: 'rpm', 0x1826: 'kickr' }[svc]);
+  bt.devs = { strap: new Dev('strap', 'TICKR 1234', [S.hr], 87), pm: new Dev('pm', 'Assioma 55', [S.cp], 64), rpm: new Dev('rpm', 'RPM Speed', [S.csc], 91), kickr: new Dev('kickr', 'KICKR CORE 9F', [S.ftms, S.cp], 100), varia: new Dev('varia', 'RTL515 0123', [S.radar], 76) };
+  /* the radar: bt.cars = [{ vid, d }] (vid 0x80+); bt.radarRaw = bytes to send instead; nothing sent while bt.quiet.varia */
+  bt.cars = []; let seq = 0;
+  const pick = svc => ({ 0x180d: 'strap', 0x1818: 'pm', 0x1816: 'rpm', 0x1826: 'kickr', [S.radar]: 'varia' }[svc]);
   /* sensors report the time of the last whole revolution, as real ones do */
   let T = 0; const ev = (rps) => { const n = Math.floor(rps * T + 1e-9), at = rps > 0 ? Math.round(n / rps * 1024) % 65536 : 0; return [n, at]; };
   bt.tick = sec => {
@@ -138,6 +140,7 @@ export const BT_INIT = () => {
     if (D.strap.gatt.connected && !bt.quiet.strap) D.strap.chr[0x2a37] && D.strap.chr[0x2a37].send([0x00, bt.hr]);
     if (D.pm.gatt.connected && !bt.quiet.pm && D.pm.chr[0x2a63]) { const [C, ct] = ev(bt.cad / 60); D.pm.chr[0x2a63].send([0x23, 0x00, bt.pwr & 255, bt.pwr >> 8, bt.bal * 2, C & 255, (C >> 8) & 255, ct & 255, ct >> 8]); }
     if (D.rpm.gatt.connected && !bt.quiet.rpm && D.rpm.chr[0x2a5b]) { const [W, wt] = ev(bt.wheelRps), [C, ct] = ev(bt.cad / 60); D.rpm.chr[0x2a5b].send([0x03, W & 255, (W >> 8) & 255, (W >> 16) & 255, W >>> 24, wt & 255, wt >> 8, C & 255, (C >> 8) & 255, ct & 255, ct >> 8]); }
+    if (D.varia.gatt.connected && !bt.quiet.varia && D.varia.chr[RCARS]) { const c = D.varia.chr[RCARS]; if (bt.radarRaw) { c.send(bt.radarRaw); bt.radarRaw = null; } else if (!bt.cars.length) c.send([0x02]); else c.send([seq++ & 255].concat(...bt.cars.map(x => [x.vid, x.d, 0]))); }
     if (D.kickr.gatt.connected && !bt.quiet.kickr && D.kickr.chr[0x2ad2]) {
       const p = bt.mode === 'erg' && bt.erg != null ? bt.erg : bt.pwr, kmh = 30, sp = kmh * 100;
       D.kickr.chr[0x2ad2].send([0x44, 0x00, sp & 255, sp >> 8, (bt.cad * 2) & 255, (bt.cad * 2) >> 8, p & 255, p >> 8]);

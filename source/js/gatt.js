@@ -8,7 +8,9 @@
     cscSvc: 0x1816, cscMeas: 0x2a5b,
     cpSvc: 0x1818, cpMeas: 0x2a63,
     ftmsSvc: 0x1826, ftmsFeature: 0x2acc, bikeData: 0x2ad2, resRange: 0x2ad6, pwrRange: 0x2ad8, ftmsCtrl: 0x2ad9, ftmsStatus: 0x2ada,
-    battSvc: 0x180f, battLevel: 0x2a19
+    battSvc: 0x180f, battLevel: 0x2a19,
+    /* bike radar (Garmin Varia and radars that copy it: Bryton Gardia, Magene L508); not a Bluetooth standard, read as open-source apps read it */
+    radarSvc: '6a4e3200-667b-11e3-949a-0800200c9a66', radarCars: '6a4e3203-667b-11e3-949a-0800200c9a66'
   };
   const dv = v => (v instanceof DataView ? v : new DataView(v.buffer ? v.buffer.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength) : v));
 
@@ -91,5 +93,25 @@
     return { spd: m.wheelRevs != null ? this.spd : undefined, cad: m.crankRevs != null ? this.cad : undefined };
   };
 
-  CP.gatt = { UUID, parseHr, parseCsc, parseCp, parseBike, parseFeature, parseRange, parseCtrl, RESULT, CMD, Revs };
+  /* Bike radar 6a4e3203, the older radar message every Varia sends (newer ones also send an encrypted one we do not read).
+     1 byte: still here. 6 bytes starting 0x06: signal strength (ignored). Else a counter, then 3 bytes a car: id, metres, a flag.
+     Only the distance is used: the third byte is called the car's speed in some write-ups, but captures show it is not. */
+  function parseRadar(v) {
+    v = dv(v); const n = v.byteLength, b = i => v.getUint8(i);
+    if (n === 1 && (b(0) & 0x0f) === 2) return { kind: 'beat' };
+    if (n === 6 && b(0) === 0x06) return { kind: 'amp' };
+    if (n < 4 || (n - 1) % 3) return { kind: 'bad' };
+    const by = {};
+    for (let o = 1, k = 0; o + 2 < n; o += 3, k++) {
+      const vid = b(o), d = b(o + 1), fl = b(o + 2);
+      if (vid === 0 || vid < 0x80 || d === 0xff) continue;               // no car / not a car / too far to tell
+      if (k === 0 && vid === 0xfd && d === 0 && fl === 0) continue;       // an empty first record
+      const key = vid & 0x7f, sib = key ^ 0x40;
+      if (by[sib] && Math.abs(by[sib].d - d) <= 2) { if (d < by[sib].d) by[sib].d = d; continue; }   // one car seen under both forms of its id
+      if (!by[key] || d < by[key].d) by[key] = { id: key, d };
+    }
+    return { kind: 'cars', cars: Object.keys(by).map(k => by[k]).sort((a, c) => a.d - c.d) };
+  }
+
+  CP.gatt = { UUID, parseRadar, parseHr, parseCsc, parseCp, parseBike, parseFeature, parseRange, parseCtrl, RESULT, CMD, Revs };
 })(typeof window !== 'undefined' ? window : globalThis);

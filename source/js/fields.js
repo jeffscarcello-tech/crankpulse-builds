@@ -29,6 +29,9 @@
     { id: 'air', name: 'Air temperature', unit: '°C', get: () => (CP.outside ? CP.outside.airText() : NA) },
     { id: 'nextStop', name: 'Next stop', unit: 'km', get: () => (CP.outside ? CP.outside.nextText() : NA) },
     { id: 'vsBest', name: 'Vs your best', unit: 'min', get: () => (CP.ghost ? CP.ghost.field() : NA) },
+    { id: 'radarCars', name: 'Cars behind', unit: '', get: () => (CP.radar ? CP.radar.field.cars() : NA) },
+    { id: 'radarNear', name: 'Nearest car', unit: 'm', get: () => (CP.radar ? CP.radar.field.near() : NA) },
+    { id: 'radarPassed', name: 'Cars this ride', unit: '', get: () => (CP.radar ? CP.radar.field.passed() : NA) },
     { id: 'temperature', name: 'Temperature', unit: '°C', get: v => v.tmp == null ? NA : String(Math.round(v.tmp)) },
     /* heart rate */
     { id: 'hr', name: 'Heart rate', unit: 'bpm', s: 1, get: v => I(v.hr) },
@@ -60,6 +63,8 @@
     { id: 'cad', name: 'Cadence', unit: 'rpm', s: 1, get: v => I(v.cad) },
     { id: 'avgCad', name: 'Avg cadence', unit: 'rpm', s: 1, get: v => I(v.avgCad) },
     { id: 'lapCad', name: 'Lap cadence', unit: 'rpm', s: 1, get: v => I(v.lapCad) },
+    { id: 'gear', name: 'Gear', unit: '', s: 1, get: v => (CP.radar ? CP.radar.gearText(v) : NA) },
+    { id: 'gearRatio', name: 'Gear ratio', unit: '', s: 1, get: v => (CP.radar ? CP.radar.ratioText(v) : NA) },
     /* workout (shown while a workout runs) */
     { id: 'wkStep', name: 'Workout step', unit: '', get: (v, c) => c.wk && !c.wk.done ? c.wk.step.name : NA },
     { id: 'wkTarget', name: 'Workout target', unit: 'W', get: (v, c) => c.wk && !c.wk.done && c.wk.watts != null ? String(c.wk.watts) : NA },

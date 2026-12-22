@@ -17,6 +17,17 @@ t('heart rate: 8-bit value, 16-bit value, contact, energy and RR intervals', () 
   const m = G.parseHr(B([0x16, 140, 0x00, 0x04, 0x00, 0x02])); assert.equal(m.hr, 140); assert.equal(m.contact, true); assert.equal(JSON.stringify(m.rr), '[1,0.5]');
   const e = G.parseHr(B([0x0c, 150, 0x10, 0x00])); assert.equal(e.energy, 16); assert.equal(e.contact, false);
 });
+t('bike radar: still-here, signal strength, cars by distance; empty, far and not-a-car records skipped; one car under two ids', () => {
+  assert.equal(G.parseRadar(B([0x02])).kind, 'beat'); assert.equal(G.parseRadar(B([0x12])).kind, 'beat');
+  assert.equal(G.parseRadar(B([0x06, 1, 2, 3, 4, 5])).kind, 'amp');
+  assert.equal(G.parseRadar(B([5, 0x81, 40])).kind, 'bad'); assert.equal(G.parseRadar(B([5, 0x81])).kind, 'bad');
+  const c = G.parseRadar(B([9, 0x82, 120, 0, 0x81, 35, 1, 0x00, 50, 0, 0x05, 60, 0, 0x83, 0xff, 0]));
+  assert.equal(c.kind, 'cars'); assert.equal(JSON.stringify(c.cars), '[{"id":1,"d":35},{"id":2,"d":120}]');
+  assert.equal(G.parseRadar(B([1, 0xfd, 0, 0])).cars.length, 0);
+  assert.equal(JSON.stringify(G.parseRadar(B([1, 0x81, 30, 0, 0xc1, 31, 0])).cars), '[{"id":1,"d":30}]');
+  assert.equal(G.parseRadar(B([1, 0x81, 30, 0, 0xc1, 60, 0])).cars.length, 2);
+  assert.equal(JSON.stringify(G.parseRadar(B([1, 0x81, 50, 0, 0x81, 44, 0])).cars), '[{"id":1,"d":44}]');
+});
 t('speed and cadence sensor: wheel and crank revolutions', () => {
   const m = G.parseCsc(B([0x03, 0x10, 0x27, 0, 0, 0x00, 0x04, 0x64, 0x00, 0x00, 0x08]));
   assert.equal(m.wheelRevs, 10000); assert.equal(m.wheelTime, 1024); assert.equal(m.crankRevs, 100); assert.equal(m.crankTime, 2048);

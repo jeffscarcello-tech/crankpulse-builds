@@ -152,6 +152,20 @@ console.log('\n=== D. no signal ===');
   await ctx.setOffline(false); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(300);
 }
 
+/* closing a map in the middle of a zoom (leaving the screen while it animates) must not throw */
+{
+  const { page, errs } = J; const e0 = errs.length;
+  for (let k = 0; k < 6; k++) {
+    await page.evaluate(async k => { const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:300px'; document.body.appendChild(el);
+      const m = await CP.map.create(el, {}); const b = await m.ready; m.map.setView([49.9, -97.2], 13); await new Promise(r => setTimeout(r, 150));
+      /* the zoom animation's end arrives, and the screen is left before the next frame (what the tour once hit) */
+      if (k < 3 && b.layer._transitionEnd) b.layer._transitionEnd({}); else m.map.setZoom(k % 2 ? 11 : 15, { animate: true });
+      await new Promise(r => setTimeout(r, k < 3 ? 0 : k * 40)); m.destroy(); el.remove(); }, k);
+    await page.waitForTimeout(400);
+  }
+  log(errs.length === e0, 'D: closing a map in the middle of a zoom gives no error: ' + errs.slice(e0).join(' | '));
+}
+
 /* ===================== E. a long route: parts ===================== */
 console.log('\n=== E. a long route ===');
 {

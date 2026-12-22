@@ -47,7 +47,7 @@ let saved;
 {
   const { page, errs, ctx } = await phone('b@example.com');
   await settings(page); await all3(page, 'B settings');
-  await tap(page, '#snAdd', 'Add a sensor'); log((await page.$$('#sheetBody .item[data-k]')).length === 4, 'B: four kinds of sensor to add'); await all3(page, 'B add sheet');
+  await tap(page, '#snAdd', 'Add a sensor'); log((await page.$$('#sheetBody .item[data-k]')).length === 5, 'B: five kinds of sensor to add (with the bike radar)'); await all3(page, 'B add sheet');
   await page.screenshot({ path: SHOTS + '/sn-b1-add.png' });
   await tap(page, '#sheetBody .item[data-k="hr"]', 'Add heart rate'); await page.waitForFunction(() => document.querySelector('#snList') && document.querySelector('#snList').textContent.includes('TICKR'), null, { timeout: 4000 }).catch(() => {});
   const l1 = await text(page, '#snList'); log(l1.includes('TICKR 1234') && l1.includes('Connected') && l1.includes('battery 87%'), 'B: strap paired, connected, battery shown (' + l1.slice(0, 60) + ')');

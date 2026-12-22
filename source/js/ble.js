@@ -10,14 +10,15 @@
     hr: { name: 'Heart rate', svc: U.hrSvc, help: 'Chest strap or armband' },
     csc: { name: 'Speed / cadence', svc: U.cscSvc, help: 'Wheel or crank sensor' },
     power: { name: 'Power meter', svc: U.cpSvc, help: 'Pedals, crank or hub' },
-    trainer: { name: 'Smart trainer', svc: U.ftmsSvc, help: 'Any trainer with Bluetooth FTMS' }
+    trainer: { name: 'Smart trainer', svc: U.ftmsSvc, help: 'Any trainer with Bluetooth FTMS' },
+    radar: { name: 'Bike radar', svc: U.radarSvc, help: 'Garmin Varia, or a radar that works with it' }
   };
   const STALE = 5000;   // a reading older than this is dropped (the sensor stopped or went out of range)
 
   /* ---------- the Web Bluetooth transport ---------- */
   const web = {
     available: () => !!(root.navigator && navigator.bluetooth && navigator.bluetooth.requestDevice),
-    request: kind => navigator.bluetooth.requestDevice({ filters: [{ services: [KINDS[kind].svc] }], optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc] }),
+    request: kind => navigator.bluetooth.requestDevice({ filters: [{ services: [KINDS[kind].svc] }], optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc, U.radarSvc] }),
     known: () => (navigator.bluetooth && navigator.bluetooth.getDevices ? navigator.bluetooth.getDevices().catch(() => []) : Promise.resolve([])),
     connect(dev, onGone) {
       dev.addEventListener('gattserverdisconnected', onGone);
@@ -91,6 +92,7 @@
       if (k === 'hr') jobs.push(link.notify(U.hrSvc, U.hrMeas, v => onData(d, 'hr', v)));
       if (k === 'csc') jobs.push(link.notify(U.cscSvc, U.cscMeas, v => onData(d, 'csc', v)));
       if (k === 'power') jobs.push(link.notify(U.cpSvc, U.cpMeas, v => onData(d, 'power', v)));
+      if (k === 'radar') jobs.push(link.notify(U.radarSvc, U.radarCars, v => { if (CP.radar) CP.radar.feed(G.parseRadar(v), now()); }));
       if (k === 'trainer') {
         d.trainer = d.trainer || new Trainer(d); const tr = d.trainer; tr.ok = false; tr.sent = {};
         jobs.push(link.notify(U.ftmsSvc, U.bikeData, v => onData(d, 'bike', v)), link.notify(U.ftmsSvc, U.ftmsCtrl, v => tr.answer(v)));
@@ -107,6 +109,7 @@
   }
   function lost(d) {
     d.link = null; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; d.trainer.busy = null; d.trainer.pend = false; }
+    if (d.kind === 'radar' && CP.radar) CP.radar.gone();
     if (d.forgotten) return; d.state = 'lost'; emit();
     /* try again by itself: 1 s, 2 s, 4 s ... up to every 30 s */
     clearTimeout(d.rt); const wait = Math.min(30000, 1000 * Math.pow(2, d.retry || 0)); d.retry = (d.retry || 0) + 1;

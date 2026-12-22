@@ -11,7 +11,7 @@ if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
 if (/['"]/.test(label)) throw new Error('no quotes in label');
 const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
-const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'segments', 'teams', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'pack', 'area', 'ghost', 'outside','offmap', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
+const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'segments', 'teams', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'pack', 'area', 'ghost', 'outside','offmap','radar', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
 const js = MODULES.map(m => read('js/' + m + '.js')).join('\n');
 if (/<\/script/i.test(js)) throw new Error('script end tag inside js');
 const html = sub(read('index.html').replace('/*__JS__*/', () => js)), sw = sub(read('sw.js')), svg = read('icon.svg');

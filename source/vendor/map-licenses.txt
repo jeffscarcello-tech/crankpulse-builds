@@ -119,6 +119,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 == MapLibre GL Leaflet 0.1.4 (ISC) ==
+(CrankPulse change: its zoom callbacks stop if the map was closed in the middle of a zoom.)
 Copyright (c) 2021 MapLibre contributors
 
 Copyright (c) 2014, Mapbox

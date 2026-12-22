@@ -6,6 +6,7 @@
   const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const DEFAULTS = { mapSimple: false, profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
+    radar: null, gears: null,
     ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, area: null, packGap: 200, stopKinds: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
   /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
   function S() {
@@ -121,7 +122,8 @@
   function mount(app) {
     const pages = ridePages();
     R.mapN = 0;
-    app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rLive" class="lpill" hidden></span><span id="rClk" class="rclk"></span><button id="rMore" class="rmore" aria-label="More">•••</button></div>' +
+    const rdr = CP.radar ? CP.radar.stripHtml() : '';
+    app.innerHTML = '<div class="rs' + (rdr ? ' hasr' : '') + '">' + rdr + '<div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rLive" class="lpill" hidden></span><span id="rClk" class="rclk"></span><button id="rMore" class="rmore" aria-label="More">•••</button></div>' +
       '<div class="pages" id="rPages">' + pages.map((p, i) => '<section class="pg" data-i="' + i + '">' + pageHtml(p) + '</section>').join('') + '</div>' +
       '<div class="rlines"><div class="rgrp" id="rGrp" hidden></div><div class="rgh" id="rGh" hidden></div></div>' +
       '<div class="dots" id="rDots">' + pages.map((p, i) => '<button data-i="' + i + '" aria-label="Screen ' + (i + 1) + '" aria-current="' + (i === R.pg) + '"></button>').join('') + '</div>' +
@@ -172,6 +174,7 @@
     if (CP.guide) CP.guide.tick(v); if (CP.live) CP.live.tick(v); if (CP.safety && active()) CP.safety.tick(v, t); if (CP.helpers && active()) CP.helpers.tick(v, t);
     if (active()) { if (CP.pack) CP.pack.tick(v, t); if (CP.area) CP.area.tick(v, t); if (CP.ghost) CP.ghost.tick(v); if (CP.outside && GPS_PROFILE(profile())) CP.outside.tick(v, t); }
     R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
+    if (CP.radar) CP.radar.paint(t);
     const st = $('#rSt'); if (st) { st.textContent = STAT[v.status] || ''; st.className = 'rstat ' + v.status; }
     const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
     paintCtl();
@@ -241,7 +244,7 @@
     const p = S().profile; R.profile = p; beep(0);
     const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null, p); R.rec.lastFix = pre || null; R.rec.profile = p;
     R.wk = newWorkout(S().wkId); R.wkAt = null; R.rng = {}; R.who = CP.riders.cur();
-    R.rec.start(now()); R.pg = 0; if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist();
+    R.rec.start(now()); R.pg = 0; if (CP.radar) CP.radar.begin(); if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist();
     extras(GPS_PROFILE(p), false); A().render();
   }
   /* the route, sharing and crash detection for this ride */
