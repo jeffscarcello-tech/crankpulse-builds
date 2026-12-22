@@ -10,16 +10,16 @@ const site = await startSite(); await installBuild(site.DB, DIST); const browser
 let ipn = 10; const nextIp = () => '10.15.1.' + (ipn++);
 const tap = async (page, sel) => { await page.tap(sel); await page.waitForTimeout(120); };
 const top = page => page.evaluate(() => Math.round(document.querySelector('#main').scrollTop));
-const scrollTo = (page, sel) => page.evaluate(s => { const e = document.querySelector(s), m = document.querySelector('#main'); m.scrollTop = e.offsetTop - 200; return Math.round(m.scrollTop); }, sel);
+const scrollTo = (page, sel) => page.evaluate(s => { const e = document.querySelector(s), m = document.querySelector('#main'); m.scrollTop = Math.min(e.offsetTop - 200, m.scrollHeight - m.clientHeight - 60); return Math.round(m.scrollTop); }, sel);
 
 console.log('\n=== A. keep your place ===');
 {
   const st = await signIn(site, 'place15@example.com', nextIp());
-  const { page, errs } = await openPhone(browser, site, st, 393, 852);
+  const { page, errs } = await openPhone(browser, site, st, 375, 667);
   await page.goto(site.url + '/', { waitUntil: 'networkidle' });
   await tap(page, '.tab[data-v="settings"]');
-  let y = await scrollTo(page, '#rsPC');
-  log(y > 800, 'A: Settings scrolled well down (' + y + ' px)');
+  await tap(page, '[data-sgo="ride"]'); let y = await scrollTo(page, '#rsPC');
+  log(y > 100, 'A: Settings scrolled well down (' + y + ' px)');
   await tap(page, '#rsPC'); await page.waitForSelector('#pcNo'); await tap(page, '#pcNo'); await page.waitForTimeout(150);
   let y2 = await top(page); log(Math.abs(y2 - y) < 4, 'A: Cancel on a setting goes back to the same place (' + y + ' then ' + y2 + ')');
   await tap(page, '#rsPC'); await page.waitForSelector('#pcOk'); await tap(page, '#pcOk'); await page.waitForTimeout(150);

@@ -1,5 +1,6 @@
 // Browser test: real app + real loader/updater code, iPhone SE/standard/Pro Max (portrait+landscape) and desktop.
 import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
+import { openParts } from './rideKit.mjs';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright');
 import { startSite, installBuild } from '../harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,7 @@ async function centered(page, label) {   // label text is centred inside every .
 let ipn = 10;
 for (const [name, w, h] of VIEWS) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: w < 900, hasTouch: true, acceptDownloads: true, extraHTTPHeaders: { 'x-test-ip': '10.0.0.' + (ipn++) } });
-  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  const page = await ctx.newPage(); openParts(page); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await page.goto(site.url + '/', { waitUntil: 'networkidle' });
   const L = name;
   await layout(page, L + ' sign-in'); await rowsEqual(page, L + ' sign-in'); await centered(page, L + ' sign-in');
@@ -70,7 +71,7 @@ for (const [name, w, h] of VIEWS) {
 
 /* ---- update flow, one tab, desktop size ---- */
 {
-  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-test-ip': '10.1.1.1' } }); const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-test-ip': '10.1.1.1' } }); const page = await ctx.newPage(); openParts(page); const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(site.url + '/', { waitUntil: 'networkidle' }); await page.fill('#siEmail', 'upd@example.com'); await page.tap('#siGo'); await page.waitForSelector('#siCode');
   const code = (/code is (\d{6})/.exec(await page.textContent('#siBox')) || [])[1]; await page.fill('#siCode', code); await page.waitForSelector('.tabs');
   await page.waitForFunction(() => navigator.serviceWorker.controller || true); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);

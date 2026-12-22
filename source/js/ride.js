@@ -7,7 +7,7 @@
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const DEFAULTS = { mapSimple: false, profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
     radar: null, gears: null,
-    ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, area: null, packGap: 200, stopKinds: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
+    ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, area: null, check: null, packGap: 200, stopKinds: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
   /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
   function S() {
     const st = A().st(), r = st.ride && typeof st.ride === 'object' ? st.ride : (st.ride = {});
@@ -266,7 +266,8 @@
   /* ---------- starting, stopping, saving ---------- */
   function persist() { if (!R.rec || !active()) return; R.lastSave = now(); CP.store.putActive({ profile: profile(), who: R.who, savedAt: now(), state: R.rec.save(), wk: R.wk ? { id: R.wk.w.id, skip: R.wk.player.skip, done: R.wk.player.done, fin: !!R.wk.fin } : null }).catch(() => {}); }
   function newWorkout(id, saved) { const w = id && CP.coach.byId(id); if (!w) return null; const p = new CP.train.Player(w, S().ftp); if (saved) { p.skip = saved.skip || 0; p.done = !!saved.done; } return { w, player: p, lastI: saved ? -2 : -1, fin: !!(saved && saved.fin) }; }
-  function start() { const p = S().profile; if (CP.check) CP.check.before(start2, GPS_PROFILE(p)); else start2(); }
+  function start() { if (CP.tplan && GPS_PROFILE(S().profile)) CP.tplan.beforeStart(start1); else start1(); }
+  function start1() { const p = S().profile; if (CP.check) CP.check.before(start2, GPS_PROFILE(p)); else start2(); }
   function start2() {
     const p = S().profile;
     if (GPS_PROFILE(p) && R.gps.state !== 'ok') {
@@ -309,6 +310,7 @@
     if (R.wk && !CP.train.finished(R.wk.w, ride)) ride.workoutPart = true;   // stopped early: no trophy, XP or plan tick for it
     /* time in each zone, for the Fitness page */
     const z = CP.goals.zoneSecs(ride.pws, ride.hrs, ride.ftp, ride.maxHr); ride.sum.pz = z.pz; ride.sum.hz = z.hz;
+    if (R.wk && !ride.workoutPart && S().wkId === R.wk.w.id) S().wkId = '';   // finished: the next ride starts free
     CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); if (CP.strava) CP.strava.afterSave(ride, toStrava); CP.coach.afterRide(ride, () => CP.progress.afterRide(ride)); CP.sync.soon(500); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
   }
   function end(savedId) {
@@ -345,12 +347,12 @@
     return (R.recover ? recoverHtml() : '') +
       '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
       '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
-      (CP.tplan ? CP.tplan.banner() : '') + '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + (CP.outside && GPS_PROFILE(profile()) ? CP.outside.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
+      (CP.tplan ? CP.tplan.banner() : '') + (CP.welcome ? CP.welcome.html() : '') + '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + (CP.outside && GPS_PROFILE(profile()) ? CP.outside.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
       '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
   }
   function bindIdle() {
     $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
-    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); if (CP.tplan) CP.tplan.bindBanner(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle(); if (CP.outside && GPS_PROFILE(profile())) CP.outside.bindIdle();
+    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); if (CP.tplan) CP.tplan.bindBanner(); if (CP.welcome) CP.welcome.bind(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle(); if (CP.outside && GPS_PROFILE(profile())) CP.outside.bindIdle();
     if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
   }
   function leave() { if (!active()) gpsOff(); }

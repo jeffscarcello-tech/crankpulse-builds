@@ -56,6 +56,12 @@ export async function fakeOfm(ctx) {
   });
   return O;
 }
+export function openParts(page) {
+  /* Settings is a menu with parts: when a row is in a part that is not open, open it by its own buttons first */
+  const reveal = sel => (typeof sel !== 'string' ? null : page.evaluate(s => { let e; try { e = document.querySelector(s); } catch (x) { return; } if (!e) return; const g = e.closest('[data-sg]'), m = document.querySelector('#sgMenu'); if (!m) return;
+    if (g ? g.hidden : m.hidden && m.contains(e)) { if (m.hidden) document.querySelector('[data-sg]:not([hidden]) [data-sgb]').click(); if (g) document.querySelector('[data-sgo="' + g.dataset.sg + '"]').click(); } }, sel).catch(() => {}));
+  for (const k of ['tap', 'click', 'waitForSelector']) { const f = page[k].bind(page); page[k] = async (sel, o) => { await reveal(sel); return f(sel, o); }; }
+}
 export async function openPhone(browser, site, state, w, h, extra = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: w < 900, hasTouch: true, acceptDownloads: true, permissions: [], ...extra });
   await ctx.addInitScript(INIT);
@@ -63,7 +69,8 @@ export async function openPhone(browser, site, state, w, h, extra = {}) {
   // OpenStreetMap tiles are not reachable from the test machine: answer them with a plain tile so the map draws
   await fakeOfm(ctx);
   await ctx.route(/tile\.openstreetmap\.org/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==', 'base64') }));
-  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e) + (process.env.CP_STACK ? ' @ ' + (e.stack || '').split('\n').slice(0, 6).join(' | ') : ''))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  const page = await ctx.newPage(); const errs = [];
+  openParts(page); page.on('pageerror', e => errs.push(String(e) + (process.env.CP_STACK ? ' @ ' + (e.stack || '').split('\n').slice(0, 6).join(' | ') : ''))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   return { ctx, page, errs };
 }
 

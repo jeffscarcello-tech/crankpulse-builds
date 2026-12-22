@@ -3,7 +3,7 @@
 // Run: node tests/browser/step9.test.mjs
 import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright');
-import { startSite, installBuild } from '../harness.mjs'; import { openPhone, signIn, layoutKit, INIT } from './rideKit.mjs';
+import { startSite, installBuild } from '../harness.mjs'; import { openPhone, openParts, signIn, layoutKit, INIT } from './rideKit.mjs';
 import { SCENES } from '../gen.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(here, '..', '..', '..', 'dist'), SHOTS = process.env.SHOTS || '/tmp/cp-shots'; fs.mkdirSync(SHOTS, { recursive: true });
@@ -86,14 +86,14 @@ console.log('\n=== B. a new phone ===');
 {
   const { page } = J;
   await tap(page, '.tab[data-v="settings"]', 'Settings tab'); await tap(page, '#trFtp', 'FTP'); await page.fill('#nsIn', '255'); await tap(page, '#nsOk', 'FTP Save');
-  await tap(page, '#rChip', 'Rider chip'); await page.waitForSelector('#rdAdd'); await tap(page, '#rdAdd', 'Add a rider'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk', 'Add rider'); await page.evaluate(() => CP.app.closeSheet());
+  await tap(page, '#rChip', 'Rider chip'); await page.waitForSelector('#rdAdd'); await tap(page, '#rdAdd', 'Add a rider'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk', 'Add rider'); await page.evaluate(() => { const L = CP.riders.list(); document.querySelector('.rdp[data-r="' + L[L.length - 1].id + '"]').click(); }); await page.waitForTimeout(80); await page.evaluate(() => CP.app.closeSheet());
   await sync(page); await tap(page, '.tab[data-v="settings"]', 'Settings tab'); await tap(page, '#sBk', 'Back up to the cloud'); await page.waitForTimeout(800);
 }
 const oldRides = (await J.page.evaluate(() => CP.store.listMeta())).map(r => r.name).sort();
 /* a brand-new phone: nothing stored; sign in with the emailed code (shown on screen on the test server) */
 const nctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 await nctx.addInitScript(INIT); await nctx.route(/tile\.openstreetmap\.org/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==', 'base64') }));
-const np = await nctx.newPage(); const nerr = []; np.on('pageerror', e => nerr.push(String(e) + ' @ ' + (e.stack || '').split('\n').slice(1, 7).join(' | ')));
+const np = await nctx.newPage(); openParts(np); const nerr = []; np.on('pageerror', e => nerr.push(String(e) + ' @ ' + (e.stack || '').split('\n').slice(1, 7).join(' | ')));
 await np.goto(site.url + '/', { waitUntil: 'networkidle' });
 log(!!(await np.$('#siEmail')), 'B: the new phone opens on the sign-in screen');
 await np.fill('#siEmail', 'jeff@example.com'); await tap(np, '#siGo', 'Email me a code'); await np.waitForSelector('#siCode');

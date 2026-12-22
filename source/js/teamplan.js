@@ -173,7 +173,15 @@
   }
   function bindBanner() {
     const b = $('#plRt'), x = today(); if (!b || !x) return;
-    b.onclick = () => { P.tid = x.team; CP.routes.get(localId(x.route)).then(r => r || fetchRoute(x.route)).then(r => { CP.routes.choose(r); A().toast('Ready: ' + r.name, 2500); A().render(); }).catch(() => A().toast('Could not get the route. Check your signal.')); };
+    b.onclick = () => { useRoute(x).then(r => { A().toast('Ready: ' + r.name, 2500); A().render(); }).catch(() => A().toast('Could not get the route. Check your signal.')); };
   }
-  CP.tplan = { pane, ics, fetchRoute, sendSheet, banner, bindBanner, today, state: () => P };
+  const useRoute = x => { P.tid = x.team; return CP.routes.get(localId(x.route)).then(r => r || fetchRoute(x.route)).then(r => { CP.routes.choose(r); return r; }); };
+  /* at Start, within 2 hours of a planned ride whose route is not set: offer it */
+  function beforeStart(go) {
+    const x = today(); if (!x || !x.route || S().routeId === localId(x.route) || Math.abs(x.at - now()) > 2 * 3600000) return go();
+    A().sheet('<h3>Ride the planned route?</h3><p><b>' + U.esc(x.title) + '</b> at ' + U.esc(U.clock(x.at)) + ' has a route: <b>' + U.esc(x.rname || 'Team route') + '</b>.</p><div class="err" id="psErr"></div><button class="btn pri" id="psYes">Use the route</button><p></p><button class="btn" id="psNo">' + (S().routeId ? 'Keep the route I chose' : 'Ride without it') + '</button>');
+    $('#psNo').onclick = () => { A().closeSheet(); go(); };
+    $('#psYes').onclick = () => { const b = $('#psYes'); b.disabled = true; useRoute(x).then(() => { A().closeSheet(); go(); }).catch(() => { if ($('#psErr')) $('#psErr').textContent = 'Could not get the route. Check your signal, or ride without it.'; b.disabled = false; }); };
+  }
+  CP.tplan = { pane, ics, fetchRoute, sendSheet, banner, bindBanner, beforeStart, today, state: () => P };
 })(typeof window !== 'undefined' ? window : globalThis);

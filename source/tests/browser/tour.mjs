@@ -88,6 +88,7 @@ if (await page.$('#tmMem')) { await tap(page, '#tmMem'); await check(page, 'Team
 await go(page, 'routes'); await check(page, 'Routes');
 if (await page.$('#rtRound')) { await tap(page, '#rtRound'); await check(page, 'Round trip'); await closeSheet(page); }
 await go(page, 'settings'); await check(page, 'Settings');
+for (const g of await page.$$eval('[data-sgo]', L => L.map(b => b.dataset.sgo))) { await page.tap('[data-sgo="' + g + '"]'); await check(page, 'Settings: ' + g); await page.tap('[data-sg="' + g + '"] [data-sgb]'); }
 await page.evaluate(() => CP.profile.open(CP.riders.cur(), 'settings')); await page.waitForTimeout(250); await check(page, 'Profile');
 await tap(page, '#pfLook'); await check(page, 'Look maker'); await closeSheet(page);
 for (const [id, nm] of [['#pfCare', 'Bike care'], ['#pfTyre', 'Tyre pressure']]) { await page.$eval(id, e => e.scrollIntoView()); await tap(page, id); await page.waitForTimeout(200); await check(page, nm); await closeSheet(page); }

@@ -38,7 +38,8 @@ async function rideOut(page, name, from = 0, n = 240) {
   if (await page.$('#ofNo')) await tap(page, '#ofNo', 'Keep mine');
 }
 async function whoSheet(page) { await tap(page, '#rChip', 'Rider chip'); await page.waitForSelector('#rdAdd'); }
-async function addRider(page, name) { await whoSheet(page); await tap(page, '#rdAdd', 'Add a rider'); await fill(page, '#raName', name); await tap(page, '#raOk', 'Add rider'); }
+async function addRider(page, name) { await whoSheet(page); await tap(page, '#rdAdd', 'Add a rider'); await fill(page, '#raName', name); await tap(page, '#raOk', 'Add rider'); await page.waitForSelector('#rdAdd'); await switchIn(page, name); }
+async function switchIn(page, name) { const id = await page.evaluate(n => CP.riders.list().find(r => CP.riders.name(r) === n).id, name); await tap(page, '.rdp[data-r="' + id + '"]', 'Switch rider'); await page.waitForTimeout(80); }
 async function switchTo(page, name) { await whoSheet(page); const id = await page.evaluate(n => CP.riders.list().find(r => CP.riders.name(r) === n).id, name); await tap(page, '.rdp[data-r="' + id + '"]', 'Switch rider'); await page.waitForTimeout(80); }
 const riderId = (page, name) => page.evaluate(n => CP.riders.list().find(r => CP.riders.name(r) === n).id, name);
 
@@ -57,7 +58,7 @@ console.log('\n=== A. riders on one phone ===');
   await fill(page, '#raName', 'jeff'); await tap(page, '#raOk', 'Add rider (same name)'); log((await text(page, '#raErr')).includes('already a rider'), 'A: no two riders with the same name');
   await all3(page, 'A add rider sheet');
   await tap(page, '#raNo', 'Add rider Cancel'); await tap(page, '#rdNo', 'Who Done');
-  await addRider(page, 'Sam'); log((await chip(page)) === 'Sam' && !(await sheetOpen(page)), 'A: adding Sam makes Sam the rider');
+  await addRider(page, 'Sam'); log((await chip(page)) === 'Sam' && !(await sheetOpen(page)), 'A: Sam added, then picked as the rider');
   await addRider(page, 'Alexandra-Catherine Longname'); await all3(page, 'A long rider name in the chip');
   log(await page.evaluate(() => { const c = document.querySelector('#rChip').getBoundingClientRect(); return c.right <= innerWidth && document.querySelector('#rChip .nm').scrollWidth > document.querySelector('#rChip .nm').clientWidth; }), 'A: a long name is cut short with … inside the chip');
   await switchTo(page, 'Sam');

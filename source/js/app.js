@@ -10,8 +10,13 @@ var $=function(s,r){return(r||document).querySelector(s)};
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
 /* ---------- theme: auto follows the phone, night is red-on-black for dark rides ---------- */
-function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f3f5ee':t==='night'?'#000000':'#0b0d0a'}
+function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.dataset.text=st.text||'';var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f3f5ee':t==='night'?'#000000':'#0b0d0a'}
 applyTheme();
+
+/* iPhone Home Screen app: iOS can report the page as shorter than the screen by the height of the status bar, which leaves an
+   empty strip under the tabs. When the gap is that size (upright only), use the real screen height. */
+function fullHeight(){var g=screen.height-innerHeight,up=innerHeight>innerWidth,on=navigator.standalone===true&&up&&g>=20&&g<=70;document.documentElement.style.setProperty('--ah',on?screen.height+'px':'auto')}
+fullHeight();addEventListener('resize',fullHeight);addEventListener('pageshow',fullHeight);
 
 /* ---------- small helpers ---------- */
 var toastT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.classList.toggle('top',$('#sheet').style.display==='flex');t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||2600)}
@@ -49,7 +54,7 @@ function render(){
   var app=$('#app');
   /* keep your place: after closing a pop-up or changing a setting the same page is drawn again, so go back to where you were.
      A different page (another tab, a ride opened from the list) starts at the top. */
-  var om=$('#main'),keep=om&&render._v===view?{s:om.scrollTop,head:om.textContent.slice(0,60)}:null;
+  var om=$('#main'),keep=om&&render._v===view+(view==='settings'?SG:'')?{s:om.scrollTop,head:om.textContent.slice(0,60)}:null;
   if(!st.token){CP.ride.unmount();app.innerHTML=signInHtml();bindSignIn();return}
   CP.history.cleanup();
   if(CP.ride.active()){CP.ride.mount(app);return}
@@ -57,7 +62,7 @@ function render(){
   var body=view==='settings'?settingsHtml():view==='history'?'<div id="hist"></div>':view==='progress'?CP.progress.html():view==='teams'?CP.teams.html():view==='routes'?CP.routes.html():view==='help'?CP.help.html():view==='profile'?CP.profile.html():CP.ride.idleHtml();
   app.innerHTML='<div class="top"><img class="tlogo" src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1>'+(view==='help'?'':'<button class="thelp" id="tHelp" aria-label="Help">?</button>')+CP.riders.chipHtml()+'</div><div class="main" id="main">'+body+'</div>'+
    '<nav class="tabs"><button class="tab" data-v="ride" aria-current="'+(view==='ride'||view==='routes')+'">'+ICON.home+'Ride</button><button class="tab" data-v="history" aria-current="'+(view==='history')+'">'+ICON.hist+'History</button><button class="tab" data-v="progress" aria-current="'+(view==='progress')+'">'+ICON.prog+'Progress</button><button class="tab" data-v="teams" aria-current="'+(view==='teams')+'">'+ICON.team+'Teams</button><button class="tab" data-v="settings" aria-current="'+(view==='settings')+'">'+ICON.set+'Settings</button></nav>';
-  [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);view=b.dataset.v;render()}});
+  [].forEach.call(app.querySelectorAll('.tab'),function(b){b.onclick=function(){if(b.dataset.v==='history'&&view==='history')CP.history.open(null);SG='';sgTop=0;view=b.dataset.v;render()}});
   if(view==='settings')bindSettings();
   if(view==='ride')CP.ride.bindIdle();
   if(view==='history')CP.history.mount($('#hist'));
@@ -69,7 +74,7 @@ function render(){
   if($('#tHelp'))$('#tHelp').onclick=function(){CP.help.open(view)};
   CP.riders.bindChip();
   [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
-  render._v=view;
+  render._v=view+(view==='settings'?SG:'');
   var nm=$('#main');
   if(keep&&keep.s&&nm&&nm.textContent.slice(0,60)===keep.head){nm.scrollTop=keep.s;requestAnimationFrame(function(){if(nm.isConnected&&nm.scrollTop<keep.s)nm.scrollTop=keep.s})}
 }
@@ -109,35 +114,60 @@ function bindSignIn(){
     }).catch(function(){b.disabled=false;msg('No connection.')});
   }
 }
+/* Settings is a short menu; each part opens on its own page. All parts are on the page (hidden), so every row has its place. */
+var SG='',sgTop=0;
 function settingsHtml(){
   var u=st.user||{};
   var me=CP.riders.get(CP.riders.cur());
-  return '<div class="card"><h2>Rider</h2><div class="list">'+
-    '<button class="item pfi" id="sProf">'+CP.avatar.av(CP.riders.name(me),me&&me.c,CP.riders.lookOf(me))+'<span class="l"><b>Profile and look</b><small>Your avatar, age, heart rate and bike, for better calories and goals</small></span><span class="r">›</span></button>'+
-    '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
-    '<div class="item"><span class="l"><b>Email</b></span><span class="r">'+esc(u.email)+'</span></div>'+
-    '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
-   '<div class="card"><h2>Look</h2><div class="seg" id="themeSeg">'+['auto','light','dark','night'].map(function(t){return '<button data-t="'+t+'" aria-pressed="'+(st.theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">Night is dim red for riding in the dark.</p></div>'+
-   CP.coach.sensorsHtml()+CP.coach.trainingHtml()+CP.ride.settingsHtml()+CP.safety.settingsHtml()+CP.strava.settingsHtml()+
-   '<div class="card"><h2>App</h2><div class="list">'+
-    '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
-    '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
-    '<button class="item" id="sHelp"><span class="l"><b>Help & FAQ</b><small>How each part works, with answers you can search</small></span><span class="r">›</span></button>'+
-    '<button class="item" id="sRep"><span class="l"><b>Report a problem</b><small>Your version and phone type are added for you</small></span></button></div></div>'+
-   '<div class="card"><h2>Your data</h2><div class="list">'+
+  var parts=[
+   ['ride','🚴','Riding','Ride screens, auto-pause, sounds',CP.ride.settingsHtml()],
+   ['sens','📡','Sensors','Heart rate, power, speed, radar, gears',CP.coach.sensorsHtml()],
+   ['train','💪','Training','FTP, zones, alerts, workouts',CP.coach.trainingHtml()],
+   ['safe','🛟','Safety and navigation','Crash detection, contacts, voice, maps',CP.safety.settingsHtml()],
+   ['strava','🔗','Strava','Send your rides',CP.strava.settingsHtml()],
+   ['look','🎨','Look and text size','Light, dark or night, larger text',
+    '<div class="card"><h2>Look</h2><div class="seg" id="themeSeg">'+['auto','light','dark','night'].map(function(t){return '<button data-t="'+t+'" aria-pressed="'+(st.theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">Night is dim red for riding in the dark.</p></div>'+
+    '<div class="card"><h2>Text size</h2><div class="seg" id="textSeg">'+[['','Normal'],['l','Large'],['xl','Largest']].map(function(t){return '<button data-tx="'+t[0]+'" aria-pressed="'+((st.text||'')===t[0])+'">'+t[1]+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">For this phone. The numbers on the ride screens are already as big as they fit.</p></div>'],
+   ['data','☁️','Your data','Ride sync, backup, storage',
+    '<div class="card"><h2>Your data</h2><div class="list">'+
+    '<div class="item"><span class="l"><b>Signed in as</b></span><span class="r">'+esc(u.email)+'</span></div>'+
     '<div class="item"><span class="l"><b>Ride sync</b><small id="syncLine">'+esc(CP.riders.lineText())+'</small></span></div>'+
     '<button class="item" id="sBk"><span class="l"><b>Back up to the cloud</b><small id="bkSmall">'+(st.lastBackup?'Last backup '+new Date(st.lastBackup).toLocaleString():'Not backed up yet')+'</small></span></button>'+
     '<button class="item" id="sRs"><span class="l"><b>Restore from the cloud</b><small>Replaces this phone\'s data with your last backup</small></span></button>'+
     '<button class="item" id="sFile"><span class="l"><b>Save a backup file</b></span></button>'+
-    '<div class="item"><span class="l"><b>Storage used on this phone</b></span><span class="r" id="stUsed">…</span></div></div></div>'+
-   '<button class="btn bad" id="sOut">Sign out</button>';
+    '<div class="item"><span class="l"><b>Storage used on this phone</b></span><span class="r" id="stUsed">…</span></div></div></div>'],
+   ['app','📱','App','Version '+esc(APP.label)+', updates, help, problems',
+    '<div class="card"><h2>App</h2><div class="list">'+
+    '<div class="item"><span class="l"><b>Version</b></span><span class="r" id="verLine">'+esc(APP.label)+' ('+esc(APP.build)+')</span></div>'+
+    '<button class="item" id="sUpd"><span class="l"><b>Check for updates</b><small id="updSmall">Looks for a newer version</small></span></button>'+
+    '<button class="item" id="sHelp"><span class="l"><b>Help & FAQ</b><small>How each part works, with answers you can search</small></span><span class="r">›</span></button>'+
+    '<button class="item" id="sRep"><span class="l"><b>Report a problem</b><small>Your version and phone type are added for you</small></span></button></div></div>']
+  ];
+  return '<div id="sgMenu"'+(SG?' hidden':'')+'><div class="card"><h2>Rider</h2><div class="list">'+
+    '<button class="item pfi" id="sProf">'+CP.avatar.av(CP.riders.name(me),me&&me.c,CP.riders.lookOf(me))+'<span class="l"><b>Profile and look</b><small>Your avatar, age, heart rate and bike</small></span><span class="r">›</span></button>'+
+    '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
+    '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
+    '<div class="card"><div class="list sgl">'+parts.map(function(p){return '<button class="item" data-sgo="'+p[0]+'"><span class="sgic" aria-hidden="true">'+p[1]+'</span><span class="l"><b>'+p[2]+'</b><small>'+p[3]+'</small></span><span class="r">›</span></button>'}).join('')+'</div></div>'+
+    '<button class="btn bad" id="sOut">Sign out</button></div>'+
+   parts.map(function(p){return '<div data-sg="'+p[0]+'"'+(SG===p[0]?'':' hidden')+'><button class="btn" data-sgb style="margin-bottom:10px">‹ Settings</button>'+p[4]+'</div>'}).join('');
 }
+/* open one part of Settings, or the menu with '' (the menu comes back where you left it) */
+function openPart(id){
+  var m=$('#main');if(view!=='settings'||!m)return;if(!SG)sgTop=m.scrollTop;SG=id||'';
+  $('#sgMenu').hidden=!!SG;[].forEach.call(m.querySelectorAll('[data-sg]'),function(e){e.hidden=e.dataset.sg!==SG});
+  m.scrollTop=SG?0:sgTop;render._v='settings'+SG}
+/* go to a screen; with a row's id, Settings opens the part that has it */
+function go(v,el){if(view!==v)SG='';view=v;render();if(v==='settings'&&el){var e=document.getElementById(el),g=e&&e.closest('[data-sg]');openPart(g?g.dataset.sg:'')}}
+function nameSheet(){sheet('<h3>Your name</h3><p class="dim">Shown to your family, friends and on leaderboards.</p><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="err" id="nmErr"></div><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
+  $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}}
 function bindSettings(){
   $('#sProf').onclick=function(){CP.profile.open(CP.riders.cur(),'settings')};
-  $('#sName').onclick=function(){sheet('<h3>Your name</h3><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
-    $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}};
+  $('#sName').onclick=nameSheet;
+  [].forEach.call(document.querySelectorAll('[data-sgo]'),function(b){b.onclick=function(){openPart(b.dataset.sgo)}});
+  [].forEach.call(document.querySelectorAll('[data-sgb]'),function(b){b.onclick=function(){openPart('')}});
+  [].forEach.call(document.querySelectorAll('#textSeg button'),function(b){b.onclick=function(){st.text=b.dataset.tx;save();applyTheme();render()}});
   [].forEach.call(document.querySelectorAll('#themeSeg button'),function(b){b.onclick=function(){st.theme=b.dataset.t;save();applyTheme();render()}});
-  $('#sRiders').onclick=CP.riders.whoSheet;
+  $('#sRiders').onclick=function(){CP.riders.whoSheet()};
   CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();CP.safety.bindSettings();CP.strava.bindSettings();
   $('#sUpd').onclick=checkButton;
   $('#sRep').onclick=reportSheet;$('#sHelp').onclick=function(){CP.help.open('settings')};
@@ -152,7 +182,7 @@ function bindSettings(){
 /* a different account on this phone: the last account's rides and riders leave this phone (they are in its cloud) */
 function signedIn(r){var prev=st.ownerUid;st.token=r.token;st.user=r.user;
   var wipe=prev&&prev!==r.user.id?CP.store.clearAll().catch(function(){}):Promise.resolve();
-  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;st.segScan={};delete st.ride}
+  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;st.wel=null;st.segScan={};delete st.ride}
     CP.teams.reset();
     st.ownerUid=r.user.id;CP.riders.init();save()})}
 function signOut(){var go=function(){api('/api/auth/logout',{method:'POST'}).catch(function(){});
@@ -216,7 +246,7 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
   addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 setTimeout(quietUpdateCheck,2500);
 
-CP.app={st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:function(v){view=v;render()},fit:fit,choose:choose};
+CP.app={st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
 CP.ble.setup(function(){return CP.ride.cfg()},save);
 if(st.token){if(!st.ownerUid&&st.user)st.ownerUid=st.user.id;CP.riders.init();CP.riders.switchTo(st.rider)}
 /* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */

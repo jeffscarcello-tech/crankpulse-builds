@@ -234,7 +234,7 @@ console.log('\n=== G. members ===');
 console.log('\n=== H. phone-only rider and XP ===');
 {
   const { page } = J;
-  await tap(page, '#rChip', 'Rider chip'); await tap(page, '#rdAdd', 'Add a rider'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk', 'Add rider');
+  await tap(page, '#rChip', 'Rider chip'); await tap(page, '#rdAdd', 'Add a rider'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk', 'Add rider'); await page.evaluate(() => { const L = CP.riders.list(); document.querySelector('.rdp[data-r="' + L[L.length - 1].id + '"]').click(); }); await page.waitForTimeout(80);
   await teamsTab(page); log((await text(page, '#main')).includes('rides on this phone only') && !!(await page.$('#tmLink')), 'H: a rider without an account is offered linking');
   await views(page, 'H link offer');
   await tap(page, '#tmLink', 'Link account'); log(!!(await page.$('#lkEmail')), 'H: it opens the link sheet'); await tap(page, '#lkNo', 'Link Cancel'); await page.evaluate(() => CP.app.closeSheet());

@@ -8,8 +8,8 @@
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const PCOL = ['#2f9bff', '#ff9f1c', '#2ed47a', '#e879f9', '#ffd400', '#ff6b6b', '#22d3ee', '#a78bfa'];
   /* settings that belong to a rider: the ride screen keeps the current rider's copy in its settings */
-  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'maxHrAt', 'alerts', 'wkId', 'look', 'birth', 'sex', 'restHr', 'exp', 'bike', 'bikeKg', 'care', 'tyre', 'area'];
-  const SYNCED = PERSONAL.concat(['c', 'goal', 'weekly', 'seen', 'ice']);
+  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'maxHrAt', 'alerts', 'wkId', 'look', 'birth', 'sex', 'restHr', 'exp', 'bike', 'bikeKg', 'care', 'tyre', 'area', 'check'];
+  const SYNCED = PERSONAL.filter(k => k !== 'check').concat(['c', 'goal', 'weekly', 'seen', 'ice']);
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   const st = () => A().st();
 
@@ -59,12 +59,12 @@
   /* ---------- the chip at the top and the "Who is riding?" sheet ---------- */
   const lookOf = r => (!r ? null : r.id === cur() ? CP.ride.cfg().look : r.look);
   function chipHtml() { const r = get(cur()); return '<button class="rchip" id="rChip" aria-label="Rider: ' + U.esc(name(r)) + '. Change rider">' + CP.avatar.av(name(r), r ? r.c : PCOL[0], lookOf(r)) + '<span class="nm">' + U.esc(name(r)) + '</span></button>'; }
-  function bindChip() { const b = $('#rChip'); if (b) b.onclick = whoSheet; }
+  function bindChip() { const b = $('#rChip'); if (!b) return; b.onclick = () => whoSheet(); const n = b.querySelector('.nm'); if (n && n.scrollWidth > n.clientWidth + 1) n.textContent = n.textContent.trim().split(/\s+/)[0]; }   /* a long name shows the first name */
   function avatar(r) { return CP.avatar.av(name(r), r.c, lookOf(r)); }
   function line(r) { return r.id === 'me' ? 'Signed in as ' + ((st().user || {}).email || '') : r.link ? (r.link.lost ? 'Link stopped. Tap ⋯ to link again' : 'Linked to ' + r.link.email) : 'On this phone only'; }
-  function whoSheet() {
+  function whoSheet(fresh) {
     if (CP.ride.active()) return A().toast('Finish the ride before you change rider');
-    A().sheet('<h3>Who is riding?</h3><p class="dim">Each rider has their own rides, FTP, goals and trophies.</p><div class="list rdl">' +
+    A().sheet('<h3>Who is riding?</h3><p class="dim">' + (get(fresh) ? 'You are still riding as <b>' + U.esc(name(get(cur()))) + '</b>. Tap ' + U.esc(name(get(fresh))) + ' when it is their turn.' : 'Each rider has their own rides, FTP, goals and trophies.') + '</p><div class="list rdl">' +
       list().map(r => '<div class="item rdi"><button class="rdp" data-r="' + U.esc(r.id) + '">' + avatar(r) + '<span class="l"><b>' + U.esc(name(r)) + '</b><small>' + U.esc(line(r)) + '</small></span><span class="r">' + (r.id === cur() ? '✓' : '') + '</span></button><button class="mini" data-rm="' + U.esc(r.id) + '" aria-label="Manage ' + U.esc(name(r)) + '">⋯</button></div>').join('') +
       '</div><p></p><button class="btn pri" id="rdAdd">Add a rider</button><p></p><button class="btn" id="rdNo">Done</button>');
     $('#rdNo').onclick = A().closeSheet; $('#rdAdd').onclick = addSheet;
@@ -72,10 +72,11 @@
     [].forEach.call(document.querySelectorAll('#sheetBody [data-rm]'), b => { b.onclick = () => manage(b.dataset.rm); });
   }
   function addSheet() {
-    A().sheet('<h3>Add a rider</h3><p class="dim">Their rides, FTP, goals and trophies are kept apart from yours.</p><label class="dim" for="raName">Name</label><input class="field" id="raName" maxlength="30" autocomplete="off" placeholder="Name"><div class="err" id="raErr"></div>' +
+    A().sheet('<h3>Add a rider</h3><p class="dim">Their rides, FTP, goals and trophies are kept apart from yours.</p><label class="dim" for="raName">Name</label><input class="field" id="raName" maxlength="30" autocomplete="off" placeholder="Name"><label class="dim" for="raBirth">Birth year (if they are a kid)</label><input class="field" id="raBirth" type="number" inputmode="numeric" placeholder="Like 2016"><p class="dim" style="font-size:13px;margin-top:-4px">Under 16 turns on the helmet and lights check before each ride, and sets their heart rate zones. Never shown to anyone.</p><div class="err" id="raErr"></div>' +
       '<div class="row"><button class="btn" id="raNo">Cancel</button><button class="btn pri" id="raOk">Add rider</button></div><p></p><button class="btn" id="raLink">They have their own account</button>');
-    $('#raNo').onclick = whoSheet;
-    $('#raOk').onclick = () => { const n = clean($('#raName').value); if (!n) return ($('#raErr').textContent = 'Enter a name.'); if (list().some(r => name(r).toLowerCase() === n.toLowerCase())) return ($('#raErr').textContent = 'There is already a rider called ' + n + '.'); const r = add(n); switchTo(r.id); A().closeSheet(); A().render(); A().toast(n + ' added and riding'); };
+    $('#raNo').onclick = () => whoSheet();
+    $('#raOk').onclick = () => { const n = clean($('#raName').value); if (!n) return ($('#raErr').textContent = 'Enter a name.'); if (list().some(r => name(r).toLowerCase() === n.toLowerCase())) return ($('#raErr').textContent = 'There is already a rider called ' + n + '.'); const y = $('#raBirth').value.trim(), b = Math.round(+y), Y = new Date(now()).getFullYear(); if (y && !(b >= Y - 100 && b <= Y - 2)) return ($('#raErr').textContent = 'Enter a birth year from ' + (Y - 100) + ' to ' + (Y - 2) + ', or leave it empty.');
+      const r = add(n, y ? { birth: b } : null); A().save(); A().render(); whoSheet(r.id); A().toast(n + ' added', 3000); };   /* you stay the rider: the list opens so you can pick who rides now */
     $('#raLink').onclick = () => linkSheet(null);
     setTimeout(() => { const i = $('#raName'); if (i) i.focus(); }, 50);
   }
@@ -89,7 +90,7 @@
       (me ? '' : r.link && !r.link.lost ? '<button class="item" id="rmUnlink"><span class="l"><b>Unlink their account</b><small>New rides stay on this phone</small></span></button>' : '<button class="item" id="rmLink"><span class="l"><b>' + (r.link ? 'Link again' : 'Link to their account') + '</b><small>Their rides follow them to their own phone</small></span></button>') +
       (me ? '' : '<button class="item" id="rmDel"><span class="l"><b style="color:var(--bad)">Remove from this phone</b></span></button>') +
       '</div><p></p><button class="btn" id="rmBack">Back</button>');
-    $('#rmBack').onclick = whoSheet;
+    $('#rmBack').onclick = () => whoSheet();
     $('#rmName').onclick = () => renameSheet(r);
     $('#rmProf').onclick = () => { A().closeSheet(); CP.profile.open(r.id, A().tab() === 'profile' ? 'settings' : A().tab()); };
     if ($('#rmLink')) $('#rmLink').onclick = () => linkSheet(r);
@@ -192,7 +193,7 @@
       for (const acc of accounts()) { try { await syncAccount(acc); } catch (e) { ok = false; sync.err = String(e && e.message || e); } }
       sync.dirty = false; sync.last = now(); sync.state = ok ? 'ok' : 'error'; if (ok) { s.lastSync = sync.last; sync.err = null; sync.retry = 0; }
       else { sync.retry = Math.min((sync.retry || 15000) * 2, 300000); sync.soon(sync.retry); }   /* no signal or a server problem: try again by itself (30 s, 1, 2, 4 then every 5 minutes) */
-      A().save(); paintLine(); if (CP.teams) CP.teams.scanSoon(400);
+      A().save(); paintLine(); if (CP.teams) CP.teams.scanSoon(400); if (CP.welcome) CP.welcome.check();
       return ok;
     })().finally(() => { sync.busy = false; if (sync.again) { sync.again = false; sync.soon(200); } });
     return sync.busy;

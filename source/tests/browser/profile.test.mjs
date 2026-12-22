@@ -197,7 +197,7 @@ console.log('\n=== C. another rider ===');
 {
   const { page, errs } = J;
   await tap(page, '.tab[data-v="ride"]'); await page.waitForTimeout(80);
-  await tap(page, '#rChip'); await tap(page, '#rdAdd'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk'); await page.waitForTimeout(100);
+  await tap(page, '#rChip'); await tap(page, '#rdAdd'); await page.fill('#raName', 'Kid'); await tap(page, '#raOk'); await page.evaluate(() => CP.app.closeSheet()); await page.waitForTimeout(100);
   const kid = await page.evaluate(() => CP.riders.list().find(r => r.name === 'Kid').id);
   await page.evaluate(() => CP.riders.switchTo('me')); await page.waitForTimeout(80);
   const jeffLook = (await cfg(page)).look;
