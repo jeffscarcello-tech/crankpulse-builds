@@ -7,7 +7,7 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222b (v0.13, bike radar and gears)** pushed Dec 22, installed (health checked) | **c9** (unchanged from v0.12) |
-| Live | https://crankpulse.shotpulse.app | **cp-20261222a (v0.12)** pushed Dec 22 after Jeff's yes | **c9** (copied byte-identical from test Dec 22, same 6 settings) |
+| Live | https://crankpulse.shotpulse.app | **cp-20261222b (v0.13)** pushed Dec 22 after Jeff's yes | **c9** (copied byte-identical from test Dec 22, same 6 settings) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
@@ -164,7 +164,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Not tested: real OpenFreeMap answers (this workspace cannot reach it; the style, tile description and terms were read through a web reader), real phones (iPhone Safari WebGL speed, storage limits), how big real saved maps are (estimate 10 to 30 KB a square in towns).
 - iPhone: add CrankPulse to the Home Screen; Safari in a tab may clear saved maps after weeks without use (said in Help).
 
-## v0.13 bike radar and gears (Dec 22 2026, test site only), loader c9 (no server change)
+## v0.13 bike radar and gears (Dec 22 2026, test and live), loader c9 (no server change)
 - `js/radar.js`. **Bike radar**: pair in Settings, Sensors, Add a sensor, Bike radar (Bluefy on iPhone). Reads the older radar message every Garmin Varia sends (service 6a4e3200-667b-11e3-949a-0800200c9a66, notify 6a4e3203-…), the way open-source apps read it (pycycling, OpenTrailPaper, android-bike-radar-overlay); Garmin's own radar spec is partner-only. Uses only each car's distance: the third byte, called speed in some write-ups, is not a speed per captures. Expected to work: Varia RTL515/516, RVR315, RCT715, and radars that work with Garmin (Bryton Gardia R300, Magene L508); RearVue 820's newer encrypted message is not read.
 - Ride screen: a strip at the right edge (green clear, orange cars, red under 40 m with white squares, grey stripes when the radar is silent or lost; never "clear" without a signal); a car is dropped 2 s after the radar stops naming it; one car renamed by the radar (bit 6 of its id) counts once. Beep and "Car behind" / "2 cars behind" for a new car, a tone when clear (each can be turned off; nothing with sounds off). Fields: Cars behind, Nearest car, Cars this ride.
 - **Gears**: Settings, Sensors, Gears: Road 2×11, Road 2×12, Gravel 1×11, MTB 1×12, Kids 1×7, or my own (1-3 chainrings, 1-14 cogs). Fields Gear (50×17, or just the cog with one chainring) and Gear ratio, from the wheel sensor's speed (GPS if none) and cadence; a dash when coasting, under 40 rpm or 7 km/h, or between gears (within 2.5% and clearly better than the next gear); near-identical gears on two rings stay on the ring you were on.
