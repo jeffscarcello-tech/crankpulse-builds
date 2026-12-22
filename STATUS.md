@@ -7,13 +7,13 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221l (v0.11, kids and family riding)** pushed Dec 22, installed (health checked) | **c8** uploaded Dec 22 through the connector, all 7 settings kept, no cron (c7 was e3651b18…, byte-identical to git fdf6e39) | `/api/health` |
-| Live | https://crankpulse.shotpulse.app | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
+| Live | https://crankpulse.shotpulse.app | **cp-20261221l (v0.11, with v0.10)** pushed Dec 22 after Jeff's yes, installed (health checked) | **c8** (byte-identical to test c8, SHA-256 75a0ee02…), all 6 settings kept, DEV_CODES off, no cron |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221l, v0.11). `live/`: the live build (cp-20261221j, v0.9). v0.10 and v0.11 go live only after Jeff's yes (live also needs loader c8 first).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221l, v0.11). `live/`: the live build (cp-20261221l, v0.11; live Dec 22 after Jeff's yes).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
