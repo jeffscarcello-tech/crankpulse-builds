@@ -10,7 +10,7 @@ const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { me
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
 await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c8'); assert.match(h.j.updater.r, /installed/); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c9'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
   const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
@@ -459,6 +459,22 @@ await t('strava: connect, upload a FIT file, status, refresh, duplicate, busy, w
 await t('admin: 10 tries from one address then locked out; another address is fine', async () => {
   const post = async ip => { const fd = new FormData(); fd.append('pw', 'bad'); const r = await fetch(site.url + '/admin', { method: 'POST', body: fd, headers: { 'x-test-ip': ip } }); return r.text(); };
   let last; for (let i = 0; i < 11; i++) last = await post('3.3.3.3'); assert.match(last, /Too many/); assert.equal(await post('3.3.3.4'), 'Wrong password'); });
+/* ---------- loader c9: the map code sent as text (no decoding), pictures decoded once, referrer policy ---------- */
+await t('map files (c9): sent as text with a day of caching; icons still right; other sites see only the site', async () => {
+  const a = JSON.parse(fs.readFileSync(path.join(dist, 'app.json'), 'utf8'));
+  for (const [p, type, start] of [['/maplibre-gl.mjs', 'text/javascript', '/**\n* MapLibre GL JS'], ['/maplibre-gl-worker.mjs', 'text/javascript', '/**\n* MapLibre GL JS'], ['/maplibre-gl.css', 'text/css', ''], ['/leaflet-maplibre-gl.js', 'application/javascript', ''], ['/leaflet.js', 'application/javascript', ''], ['/map-licenses.txt', 'text/plain', 'Map code used by CrankPulse']]) {
+    const r = await fetch(site.url + p + '?v=' + BUILD); const body = await r.text();
+    assert.equal(r.status, 200, p); assert.ok(r.headers.get('content-type').startsWith(type), p + ' ' + r.headers.get('content-type'));
+    assert.equal(body, a.files[p].text, p + ' is the file as built'); assert.ok(body.startsWith(start), p);
+    assert.match(r.headers.get('cache-control'), /max-age=86400/, p);
+  }
+  assert.ok(!/sourceMappingURL/.test(a.files['/maplibre-gl.mjs'].text), 'no source map links');
+  for (let k = 0; k < 2; k++) for (const p of ['/icon-192.png', '/apple-touch-icon.png']) { const b = Buffer.from(await (await fetch(site.url + p)).arrayBuffer()); assert.equal(b.subarray(1, 4).toString(), 'PNG', p); }
+  const h = await fetch(site.url + '/api/health'); assert.equal(h.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  const pg = await fetch(site.url + '/'); assert.equal(pg.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal((await fetch(site.url + '/nothing-here.js')).status, 404);
+});
+
 /* ---------- loader c8: weather, stops, easy routes with what the way is made of, riding-area alerts ---------- */
 const fakeCache = () => { const m = new Map(); return { default: { match: async r => (m.has(r.url) ? new Response(m.get(r.url)) : undefined), put: async (r, res) => { m.set(r.url, await res.text()); } }, m }; };
 await t('weather (c8): signed in only, rounded place sent, answer shaped and cached; bad place and busy', async () => {

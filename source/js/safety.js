@@ -130,10 +130,12 @@
       (CP.area ? CP.area.item() : '') +
       '<button class="item" id="sfTest"><span class="l"><b>Send a test alert</b><small>So your contacts know what it looks like</small></span></button>' +
       '<button class="item" id="sfFam"><span class="l"><b>Get alerts for someone else</b><small>' + (CP.family && CP.family.mine().length ? 'This phone gets alerts for ' + U.esc(CP.family.mine().map(w => w.rider).join(', ')) : 'With their code, on this phone') + '</small></span><span class="r">›</span></button>' +
+      (CP.offmap ? CP.offmap.item() : '') +
       '<button class="item" id="sfVo"><span class="l"><b>Voice for turns</b><small>Spoken turn prompts and warnings</small></span><span class="r">' + (s.voice === false ? 'Off' : 'On') + '</span></button></div></div>';
   }
   function bindSettings() {
     if (CP.area) CP.area.bind();
+    if (CP.offmap) CP.offmap.bind();
     $('#sfCr').onclick = () => {
       if (S().crash) { S().crash = false; A().save(); A().render(); return; }
       const ok = () => { S().crash = true; A().save(); A().render(); A().toast(contacts().length ? 'Crash detection is on for outdoor rides' : 'Crash detection is on. Add emergency contacts too.', 3500); };

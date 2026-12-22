@@ -21,6 +21,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 21 2026, cp-20261221j (v0.9): customise your bike in the look: type, colour, useful extras and fun ones (puppy in the basket, rocket, unicorn horn...). Test and live.
 - Dec 21 2026, cp-20261221k (v0.10): spoken updates, battery saver, head home alert (turn round, be home by, sunset), bike care reminders and tyre pressure. Test site.
 - Dec 22 2026, cp-20261221l (v0.11), loader c8: keep the group together, riding area for kids, race your best time, weather and wind, toilets/water/playgrounds along the way, easy routes and what the way is like. Test site.
+- Dec 22 2026, cp-20261222a (v0.12), loader c9: maps for no signal (OpenFreeMap through MapLibre, saved per route or around you, within OpenFreeMap's limits), Simple map fallback. Test site.
 - Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works

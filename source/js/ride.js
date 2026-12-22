@@ -5,7 +5,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
-  const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
+  const DEFAULTS = { mapSimple: false, profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
     ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, area: null, packGap: 200, stopKinds: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
   /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
   function S() {

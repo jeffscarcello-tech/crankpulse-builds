@@ -15,11 +15,52 @@ export async function signIn(site, email, ip) {
   const v = await (await fetch(site.url + '/api/auth/verify', { method: 'POST', headers: h, body: JSON.stringify({ email, code: a.devCode, device: 'Test' }) })).json();
   return { v: 1, token: v.token, user: v.user, theme: 'dark' };
 }
+/* ---- a fake OpenFreeMap (the real one is not reachable from the test machine) ----
+   style, map description, symbols, letters, and map squares: each square is a real vector tile that is all water (blue),
+   so a test can tell by colour that a square was drawn. ctx.__ofm counts requests, how many ran at once, and can be 'down'. */
+const vint = n => { const o = []; n >>>= 0; while (n > 127) { o.push((n & 127) | 128); n >>>= 7; } o.push(n); return o; };
+const fld = (no, bytes) => [...vint((no << 3) | 2), ...vint(bytes.length), ...bytes];
+const zz = n => (n << 1) ^ (n >> 31);
+export function waterTile(pad = 0) {
+  const g = [9, zz(-64), zz(-64), 26, zz(4224), 0, 0, zz(4224), zz(-4224), 0, 15];
+  const geom = []; g.forEach(v => geom.push(...vint(v)));
+  const feat = [...vint((3 << 3) | 0), 3, ...fld(4, geom)];
+  const layer = [...vint((15 << 3) | 0), 2, ...fld(1, [...Buffer.from('water')]), ...fld(2, feat), ...vint((5 << 3) | 0), ...vint(4096)];
+  const out = Buffer.from(fld(3, layer)); if (!pad) return out;
+  return Buffer.concat([out, Buffer.from(vint((9 << 3) | 2)), Buffer.from(vint(pad)), Buffer.alloc(pad, 7)]);
+}
+export const OFM_STYLE = { version: 8, name: 'test', sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+  sprite: 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e9e4d6' } }, { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': '#1e64ff' } },
+    { id: 'label', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', layout: { 'text-field': '{name}', 'text-font': ['Noto Sans Regular'] } }] };
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==', 'base64');
+export async function fakeOfm(ctx) {
+  const O = ctx.__ofm = { mode: 'up', tiles: 0, seen: [], other: 0, now: 0, most: 0, refs: new Set(), delay: 0, pad: 0 };
+  await ctx.route(/^https:\/\/tiles\.openfreemap\.org\//, async r => {
+    const u = new URL(r.request().url()); O.refs.add(r.request().headers().referer || '');
+    if (O.mode === 'down') return r.abort('internetdisconnected');
+    const t = /^\/planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf$/.exec(u.pathname);
+    if (t) {
+      O.tiles++; O.seen.push(t[1] + '/' + t[2] + '/' + t[3]); O.now++; O.most = Math.max(O.most, O.now);
+      if (O.delay) await new Promise(ok => setTimeout(ok, O.delay));
+      O.now--; return r.fulfill({ status: 200, contentType: 'application/x-protobuf', headers: { 'Access-Control-Allow-Origin': '*' }, body: waterTile(O.pad) }).catch(() => {});
+    }
+    O.other++;
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    if (u.pathname === '/styles/liberty') return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(OFM_STYLE) });
+    if (u.pathname === '/planet') return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/planet/test1/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, attribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' }) });
+    if (u.pathname.startsWith('/sprites/')) return u.pathname.endsWith('.json') ? r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: '{}' }) : r.fulfill({ status: 200, contentType: 'image/png', headers: H, body: PNG1 });
+    if (u.pathname.startsWith('/fonts/')) return r.fulfill({ status: 200, contentType: 'application/x-protobuf', headers: H, body: Buffer.alloc(0) });
+    return r.fulfill({ status: 404, headers: H, body: '' });
+  });
+  return O;
+}
 export async function openPhone(browser, site, state, w, h, extra = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: w < 900, hasTouch: true, acceptDownloads: true, permissions: [], ...extra });
   await ctx.addInitScript(INIT);
   await ctx.addInitScript(s => { if (!localStorage.getItem('cp_state')) localStorage.setItem('cp_state', s); }, JSON.stringify(state));
   // OpenStreetMap tiles are not reachable from the test machine: answer them with a plain tile so the map draws
+  await fakeOfm(ctx);
   await ctx.route(/tile\.openstreetmap\.org/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==', 'base64') }));
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e) + (process.env.CP_STACK ? ' @ ' + (e.stack || '').split('\n').slice(0, 6).join(' | ') : ''))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   return { ctx, page, errs };

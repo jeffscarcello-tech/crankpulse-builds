@@ -222,7 +222,7 @@
         '<div class="card"><button class="item" id="rvName" style="padding:6px 0;min-height:44px"><span class="l"><b class="big nm" style="font-size:22px;white-space:normal">' + U.esc(r.name) + '</b><small>' + U.esc(SRC[r.src] || '') + '</small></span><span class="r">Rename</span></button>' +
         '<div class="stats2">' + cell('Distance', km(r.len)) + cell('Ascent', r.hasEle ? U.int(r.asc) + ' m' : U.NA) + cell('Climbs', r.hasEle ? String(r.climbs.length) : U.NA) + cell('Turn prompts', String(turns)) + '</div>' +
         '<button class="btn pri" id="rvUse" style="margin-top:12px">' + (isCur ? 'Ride without this route' : 'Ride this route') + '</button></div>' +
-        '<div class="card"><h2>Map</h2><div class="hmap" id="rvMap"></div><p class="dim rvBest" id="rvBest"></p><div id="rvStops"></div></div>' + mixCard(r) +
+        '<div class="card"><h2>Map</h2><div class="hmap" id="rvMap"></div><p class="dim rvBest" id="rvBest"></p><div id="rvStops"></div><div class="list" id="rvOff"></div></div>' + mixCard(r) +
         (r.hasEle ? '<div class="card"><h2>Elevation</h2><div class="pfw">' + profileSvg(r) + '</div>' + legend() + '</div>' : '') +
         '<div class="card"><h2>Climbs</h2>' + climbList(r) + '</div>' +
         (r.src === 'round' && r.road ? '<button class="btn" id="rvAgain" style="margin-bottom:10px">Try another loop</button>' : '') +
@@ -239,6 +239,7 @@
       $('#rvDel').onclick = () => { A().sheet('<h3>Delete this route?</h3><p class="dim">It is removed from this phone.</p><div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn bad" id="dYes">Delete</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { del(r.id).then(() => { A().closeSheet(); RT.open = null; cleanup(); A().toast('Route deleted'); list(el); }); }; };
       $$('.big', el).forEach(e => A().fit(e, 12));
       if (CP.ghost) CP.ghost.line(r, CP.riders.cur(), '#rvBest');
+      if (CP.offmap) CP.offmap.routeLine(r, '#rvOff');
       CP.map.create($('#rvMap'), { follow: false }).then(m => {
         if (!m || RT.host !== el || RT.open !== id) { if (m) m.destroy(); return; }
         RT.map = m; m.setCourse(r.pts); m.setMarks('ends', ends(r)); m.fitCourse();

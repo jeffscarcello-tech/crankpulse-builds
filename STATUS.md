@@ -6,19 +6,19 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221l (v0.11, kids and family riding)** pushed Dec 22, installed (health checked) | **c8** uploaded Dec 22 through the connector, all 7 settings kept, no cron (c7 was e3651b18…, byte-identical to git fdf6e39) | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222a (v0.12, maps for no signal)** pushed Dec 22, installed (health checked) | **c9** uploaded Dec 22 through the connector, all 7 settings kept, no cron (c8 was 75a0ee02…) |
 | Live | https://crankpulse.shotpulse.app | **cp-20261221l (v0.11, with v0.10)** pushed Dec 22 after Jeff's yes, installed (health checked) | **c8** (byte-identical to test c8, SHA-256 75a0ee02…), all 6 settings kept, DEV_CODES off, no cron |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221l, v0.11). `live/`: the live build (cp-20261221l, v0.11; live Dec 22 after Jeff's yes).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261222a, v0.12; goes live only after Jeff's yes, loader c9 first). `live/`: the live build (cp-20261221l, v0.11; live Dec 22 after Jeff's yes).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.11.1 for fixes, 0.12 for new features. Loader: c9 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.12.1 for fixes, 0.13 for new features. Loader: c10 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -153,6 +153,16 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Fixes found by the tests: a help line missing a comma made an empty help entry; two riding-area messages could be sent at the same time (now one at a time); links in small print were dark blue on dark (now underlined in the text colour); the rain % was too faint in the light theme.
 - Tests: v011.test 149/149 (new; two phones for the group, fake weather, stops and routes), server.test 45/45 (4 new: weather, stops, easy routes, riding area), a11y 0 problems (weather sheet, route with mix, riding area sheet added), button audit 297 ids all named, full regression green (teams test: the streak check no longer depends on the day it runs).
 - Not tested: real phones, a real group ride, real Open-Meteo and Overpass answers (this workspace cannot reach them; the shapes follow their documentation), push on a real family phone for the riding area.
+
+## v0.12 maps for no signal (Dec 22 2026, test site only), loader c9
+- The map is now OpenFreeMap (free, no key, made from OpenStreetMap) drawn on the phone by MapLibre GL JS 6.23.1 (BSD-3) inside the same Leaflet map (MapLibre GL Leaflet 0.1.4, ISC), so the trail, dot, route line and markers are unchanged. Credit shown: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Licences in `/map-licenses.txt`.
+- Falls back to the older OpenStreetMap picture map (online only) when the phone has no WebGL, when Settings, Safety and navigation, Maps for no signal, **Simple map** is on, or when OpenFreeMap does not answer and nothing is saved.
+- `js/offmap.js`: save a route's map (300 m each side, zoom 0 to 14; closer zooms use zoom 14) from its page in Routes, or the area around you (2, 5, 10 or 20 km) from Settings. OpenFreeMap's offline terms (read Dec 22: each download started by the user, at most 3,000 tiles and 50 MB, at most 4 parallel requests; web apps send the Referer): a route needing more than 3,000 squares is split into parts, each started with its own button; an area that is too big is refused before anything is fetched; it stops before 50 MB counting squares still on the way; 4 at a time; the loader's Referrer-Policy is now strict-origin-when-cross-origin, so OpenFreeMap sees only the site (never the page or a LiveTrack id). A normal route needs one download (3 km: 18 squares; a straight 160 km: 218).
+- Saved squares are in the cache `cp-maps` by zoom/x/y (a newer OpenFreeMap version still finds them), with the style, map description, symbols and letters; the service worker serves saved squares first and the rest from the network within 4 s, else the saved copy. Deleting a saved map removes only squares no other saved map uses. Saved maps stay across app updates. The map code (1.6 MB) is kept in `cp-lib-6.23.1`, fetched once at install, not with every update.
+- Loader c9: the map code and other text files are sent as text (no decoding; decoding MapLibre the old way took ~94 ms of CPU a request), pictures decoded once per app version, files cached a day, Referrer-Policy strict-origin-when-cross-origin. The app file is now 2.6 MB (was 1.0 MB); reading it at Worker start ~5 ms.
+- Tests: v012.test (new; the fake OpenFreeMap's squares are real vector tiles of water, so a square that draws shows blue): new map draws, credit, fallbacks (no WebGL, Simple map, OpenFreeMap down), route save, at most 4 at a time, no square twice, saved squares draw with OpenFreeMap down and with the whole phone offline after reopening, a 4,200 km zigzag split into 2 parts with every route point covered, area sizes, too big refused, Stop keeps nothing, stops under 50 MB, delete keeps shared squares; server.test 46 (c9 files as text, icons, referrer policy); a11y 0 problems; button audit all named; full regression green (every suite, tour 3,214, a11y 0 problems).
+- Not tested: real OpenFreeMap answers (this workspace cannot reach it; the style, tile description and terms were read through a web reader), real phones (iPhone Safari WebGL speed, storage limits), how big real saved maps are (estimate 10 to 30 KB a square in towns).
+- iPhone: add CrankPulse to the Home Screen; Safari in a tab may clear saved maps after weeks without use (said in Help).
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.

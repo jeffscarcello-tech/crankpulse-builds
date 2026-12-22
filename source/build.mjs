@@ -11,7 +11,7 @@ if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
 if (/['"]/.test(label)) throw new Error('no quotes in label');
 const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
-const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'segments', 'teams', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'pack', 'area', 'ghost', 'outside', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
+const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'goals', 'riders', 'progress', 'segments', 'teams', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'pack', 'area', 'ghost', 'outside','offmap', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
 const js = MODULES.map(m => read('js/' + m + '.js')).join('\n');
 if (/<\/script/i.test(js)) throw new Error('script end tag inside js');
 const html = sub(read('index.html').replace('/*__JS__*/', () => js)), sw = sub(read('sw.js')), svg = read('icon.svg');
@@ -27,7 +27,11 @@ async function png(size, square) {
 const manifest = JSON.stringify({ name: 'CrankPulse', short_name: 'CrankPulse', start_url: '/', scope: '/', display: 'standalone', background_color: '#0b0d0a', theme_color: '#0b0d0a',
   icons: [{ src: `/icon-192.png?v=${build}`, sizes: '192x192', type: 'image/png' }, { src: `/icon-512.png?v=${build}`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
 const app = { app: 'crankpulse', build, label, html, sw, manifest, icon_svg: svg, i192: await png(192), i512: await png(512, true), apple: await png(180, true),
-  files: { '/leaflet.js': { type: 'application/javascript; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.js')).toString('base64') }, '/leaflet.css': { type: 'text/css; charset=utf-8', b64: fs.readFileSync(path.join(here, 'vendor/leaflet.css')).toString('base64') } } };
+  files: Object.fromEntries([['/leaflet.js', 'leaflet.js', 'application/javascript'], ['/leaflet.css', 'leaflet.css', 'text/css'],
+    /* the map that can be saved for offline: MapLibre (draws OpenFreeMap's free map) inside Leaflet; loaded only when a map is shown */
+    ['/maplibre-gl.mjs', 'maplibre-gl.mjs', 'text/javascript'], ['/maplibre-gl-worker.mjs', 'maplibre-gl-worker.mjs', 'text/javascript'], ['/maplibre-gl.css', 'maplibre-gl.css', 'text/css'],
+    ['/leaflet-maplibre-gl.js', 'leaflet-maplibre-gl.js', 'application/javascript'], ['/map-licenses.txt', 'map-licenses.txt', 'text/plain']]
+    .map(([k, f, t]) => [k, { type: t + '; charset=utf-8', text: fs.readFileSync(path.join(here, 'vendor', f), 'utf8') }])) };
 await browser.close();
 /* plain ASCII only (other characters as \uXXXX): the updater stores the file in 50,000-character parts, and an emoji cut
    in half at a part boundary would make its read-back check fail and the install be refused */

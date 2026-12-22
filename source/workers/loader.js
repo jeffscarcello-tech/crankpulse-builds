@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c8';
+const LOADER = 'c9';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -28,11 +28,15 @@ const SALT = 'crankpulse:';
    TEST SITE ONLY: DEV_CODES=1 returns the code on screen when no mail is set up. Never set it on the live site. */
 
 let appCache = null, appChecked = 0;
+const bytesMemo = new Map();   // pictures decoded once per app version, not on every request
+function b64fast(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function bytesOf(app, k, s) { const key = app.ver + ':' + k; let v = bytesMemo.get(key); if (!v) { if (bytesMemo.size > 40) bytesMemo.clear(); v = b64fast(s); bytesMemo.set(key, v); } return v; }
 const enc = s => new TextEncoder().encode(s);
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc(SALT + t)));
 const rand = n => hex(crypto.getRandomValues(new Uint8Array(n)));
-const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+/* strict-origin-when-cross-origin: other sites (the free map tiles) see only which site asks, never the page or a LiveTrack id */
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
 const res = (body, type, extra) => new Response(body, { headers: Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-cache' }, SEC, extra || {}) });
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, SEC) });
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -947,11 +951,12 @@ export default {
     if (p === '/sw.js') return res(app.sw, 'application/javascript; charset=utf-8', { 'Service-Worker-Allowed': '/' });
     if (p === '/manifest.webmanifest') return res(app.manifest, 'application/manifest+json');
     if (p === '/icon.svg') return res(app.icon_svg, 'image/svg+xml');
-    if (p === '/icon-192.png') return res(b64bytes(app.i192), 'image/png');
-    if (p === '/icon-512.png') return res(b64bytes(app.i512), 'image/png');
-    if (p === '/apple-touch-icon.png' || p === '/apple-touch-icon-precomposed.png') return res(b64bytes(app.apple), 'image/png');
+    if (p === '/icon-192.png') return res(bytesOf(app, 'i192', app.i192), 'image/png');
+    if (p === '/icon-512.png') return res(bytesOf(app, 'i512', app.i512), 'image/png');
+    if (p === '/apple-touch-icon.png' || p === '/apple-touch-icon-precomposed.png') return res(bytesOf(app, 'apple', app.apple), 'image/png');
     const f = app.files && app.files[p];
-    if (f) return res(b64bytes(f.b64), f.type);
+    /* text files (the map code) are sent as they are; the address carries the build, so phones may keep them a day */
+    if (f) return res(typeof f.text === 'string' ? f.text : bytesOf(app, p, f.b64), f.type, { 'Cache-Control': 'public, max-age=86400' });
     return new Response('Not found', { status: 404 });
   }
 };
