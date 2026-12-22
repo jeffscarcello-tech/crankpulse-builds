@@ -15,7 +15,7 @@
     const tok = A().st().token;
     if (!tok || navigator.onLine === false) return Promise.reject(new Error('offline'));
     if (RD.ok === false && !body.force) return Promise.reject(new Error('no_routing'));
-    return CP.sync.call('/api/route', { method: 'POST', body: JSON.stringify(Object.assign({ profile: prof() }, body)) }, tok).then(j => {
+    return CP.sync.call('/api/route', { method: 'POST', body: JSON.stringify(Object.assign({ profile: prof(), easy: !!S().easyRoutes }, body)) }, tok).then(j => {
       if (j._status === 200 && j.pts && j.pts.length > 1) { RD.ok = true; return j; }
       if (j.error === 'no_routing') RD.ok = false;
       throw new Error(j.error || 'failed');
@@ -91,9 +91,11 @@
       el.innerHTML = '<button class="btn" id="rtBack" style="margin-bottom:12px">‹ Ride</button>' +
         '<div class="card"><h2>Routes</h2><p class="dim" style="font-size:14px">Follow a route with turn prompts, an off-course warning and the climbs ahead.</p>' +
         '<div class="row"><button class="btn" id="rtImp">Import</button><button class="btn" id="rtNew">Draw</button><button class="btn" id="rtRound">Round trip</button></div>' +
-        '<input type="file" id="rtFile" hidden><p class="dim" style="font-size:13px;margin:10px 0 0">Import a GPX, TCX or FIT file from Komoot, Ride with GPS, Strava or Garmin.</p></div>' +
+        '<input type="file" id="rtFile" hidden><p class="dim" style="font-size:13px;margin:10px 0 0">Import a GPX, TCX or FIT file from Komoot, Ride with GPS, Strava or Garmin.</p>' +
+        '<div class="list"><button class="item" id="rtEasy" aria-pressed="' + !!S().easyRoutes + '"><span class="l"><b>Easy routes</b><small>For drawn routes and round trips: bike paths and quiet streets where it can, and flatter. Good with kids</small></span><span class="r">' + (S().easyRoutes ? 'On' : 'Off') + '</span></button></div></div>' +
         '<div class="card"><h2>Saved routes</h2>' + (a.length ? '<div class="list">' + a.map(o => '<button class="item" data-rt="' + U.esc(o.id) + '"><span class="l"><b class="nm">' + U.esc(o.name) + '</b><small>' + km(o.len) + (o.hasEle ? ' · ' + U.int(o.asc) + ' m up' : '') + (o.ncl ? ' · ' + o.ncl + (o.ncl === 1 ? ' climb' : ' climbs') : '') + '</small></span><span class="r">' + (o.id === cur ? '✓ Next ride' : '›') + '</span></button>').join('') + '</div>' : '<p class="dim">No routes yet.</p>') + '</div>';
       $('#rtBack').onclick = back;
+      $('#rtEasy').onclick = () => { S().easyRoutes = !S().easyRoutes; A().save(); paint(); };
       $('#rtImp').onclick = () => $('#rtFile').click();
       $('#rtFile').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
       $('#rtNew').onclick = () => { RT.build = { pts: [] }; builder(el); };
@@ -123,7 +125,7 @@
 
   /* round trip: a new loop on roads from here (OpenRouteService), or one of your own past rides that starts near here */
   function loop(at, k, seed) {
-    return roadCall({ pts: [at], round: { m: Math.round(k * 1000), seed } }).then(j => { const x = N().road(j); if (!x) throw new Error('no_road'); return N().make(x.pts, { name: 'Loop ' + U.one(k) + ' km', src: 'round', cues: x.cues, road: true, seed }); });
+    return roadCall({ pts: [at], round: { m: Math.round(k * 1000), seed } }).then(j => { const x = N().road(j); if (!x) throw new Error('no_road'); return N().make(x.pts, { name: 'Loop ' + U.one(k) + ' km', src: 'round', cues: x.cues, road: true, seed, mix: x.mix, easy: !!S().easyRoutes }); });
   }
   function roundSheet() {
     A().sheet('<h3>Round trip</h3><p class="dim">How far do you want to ride? CrankPulse makes a loop on roads from where you are, or finds your past rides that start near here.</p><label class="dim" for="rtKm">Distance (km)</label><input class="field" id="rtKm" type="number" inputmode="decimal" min="2" max="400" value="' + (S().roundKm || 20) + '"><div class="err" id="rtErr"></div>' +
@@ -193,7 +195,7 @@
         /* all on roads: ask once more for the whole route, for the turn prompts with street names */
         (allRoad && B.pts.length <= 60 ? roadCall({ pts: B.pts }).then(j => N().road(j)).catch(() => null) : Promise.resolve(null)).then(x => {
           const pts = []; B.legs.forEach((l, i) => { const P = l.road ? l.pts : densify(l.pts); P.forEach((p, k) => { if (k || !i) pts.push(p); }); });
-          const r = x ? N().make(x.pts, { name, src: 'drawn', cues: x.cues, road: true }) : N().make(pts, { name, src: 'drawn' });
+          const r = x ? N().make(x.pts, { name, src: 'drawn', cues: x.cues, road: true, mix: x.mix, easy: !!S().easyRoutes }) : N().make(pts, { name, src: 'drawn' });
           return save(r).then(() => { A().closeSheet(); RT.build = null; RT.open = r.id; cleanup(); preview(el, r.id); A().toast('Route saved'); });
         }).catch(e => { A().toast(e && e.message === 'full' ? 'You have ' + MAX + ' routes. Delete some first.' : 'Could not save the route'); const b = $('#bdOk'); if (b) b.disabled = false; });
       };
@@ -220,7 +222,7 @@
         '<div class="card"><button class="item" id="rvName" style="padding:6px 0;min-height:44px"><span class="l"><b class="big nm" style="font-size:22px;white-space:normal">' + U.esc(r.name) + '</b><small>' + U.esc(SRC[r.src] || '') + '</small></span><span class="r">Rename</span></button>' +
         '<div class="stats2">' + cell('Distance', km(r.len)) + cell('Ascent', r.hasEle ? U.int(r.asc) + ' m' : U.NA) + cell('Climbs', r.hasEle ? String(r.climbs.length) : U.NA) + cell('Turn prompts', String(turns)) + '</div>' +
         '<button class="btn pri" id="rvUse" style="margin-top:12px">' + (isCur ? 'Ride without this route' : 'Ride this route') + '</button></div>' +
-        '<div class="card"><h2>Map</h2><div class="hmap" id="rvMap"></div></div>' +
+        '<div class="card"><h2>Map</h2><div class="hmap" id="rvMap"></div><p class="dim rvBest" id="rvBest"></p><div id="rvStops"></div></div>' + mixCard(r) +
         (r.hasEle ? '<div class="card"><h2>Elevation</h2><div class="pfw">' + profileSvg(r) + '</div>' + legend() + '</div>' : '') +
         '<div class="card"><h2>Climbs</h2>' + climbList(r) + '</div>' +
         (r.src === 'round' && r.road ? '<button class="btn" id="rvAgain" style="margin-bottom:10px">Try another loop</button>' : '') +
@@ -236,11 +238,28 @@
       $('#rvRev').onclick = () => { const x = reverse(r); save(x).then(() => { RT.open = x.id; cleanup(); preview(el, x.id); A().toast('Reversed route saved'); }).catch(() => A().toast('Could not save the route')); };
       $('#rvDel').onclick = () => { A().sheet('<h3>Delete this route?</h3><p class="dim">It is removed from this phone.</p><div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn bad" id="dYes">Delete</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { del(r.id).then(() => { A().closeSheet(); RT.open = null; cleanup(); A().toast('Route deleted'); list(el); }); }; };
       $$('.big', el).forEach(e => A().fit(e, 12));
+      if (CP.ghost) CP.ghost.line(r, CP.riders.cur(), '#rvBest');
       CP.map.create($('#rvMap'), { follow: false }).then(m => {
         if (!m || RT.host !== el || RT.open !== id) { if (m) m.destroy(); return; }
         RT.map = m; m.setCourse(r.pts); m.setMarks('ends', ends(r)); m.fitCourse();
+        if (CP.outside) CP.outside.routeLine(r, '#rvStops', m);
       }).catch(() => { $('#rvMap').innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time.</p>'; });
     });
+  }
+  /* what the route is made of (road routes from openrouteservice): surface and type of way, by distance */
+  const SURF = { 0: 'Unknown', 1: 'Paved', 2: 'Unpaved', 3: 'Asphalt', 4: 'Concrete', 6: 'Metal', 7: 'Wood', 8: 'Compacted gravel', 10: 'Gravel', 11: 'Dirt', 12: 'Ground', 13: 'Ice', 14: 'Paving stones', 15: 'Sand', 17: 'Grass', 18: 'Grass paver' };
+  const WAY = { 0: 'Unknown', 1: 'Main roads', 2: 'Roads', 3: 'Streets', 4: 'Paths', 5: 'Tracks', 6: 'Bike paths', 7: 'Footways', 8: 'Steps', 9: 'Ferry', 10: 'Under construction' };
+  const SMOOTH = [1, 3, 4, 14], BUSY = [1];
+  function mixRows(o, names) { const tot = Object.values(o || {}).reduce((a, b) => a + b, 0); if (!tot) return []; return Object.keys(o).map(k => ({ k: +k, n: names[k] || 'Other', m: o[k], f: o[k] / tot })).filter(x => x.f >= 0.01).sort((a, b) => b.m - a.m); }
+  function mixCard(r) {
+    if (!r.mix || (!r.mix.s && !r.mix.w)) return '';
+    const s = mixRows(r.mix.s, SURF), w = mixRows(r.mix.w, WAY), pc = f => Math.round(f * 100) + '%';
+    const busy = w.filter(x => BUSY.indexOf(x.k) >= 0).reduce((a, x) => a + x.f, 0), paths = w.filter(x => x.k === 4 || x.k === 6).reduce((a, x) => a + x.f, 0), smooth = s.filter(x => SMOOTH.indexOf(x.k) >= 0).reduce((a, x) => a + x.f, 0);
+    const bar = (rows, cls) => '<div class="mixb">' + rows.map((x, i) => '<i class="' + cls + (i % 6) + '" style="width:' + (x.f * 100).toFixed(1) + '%"></i>').join('') + '</div><div class="mixl">' + rows.map((x, i) => '<span><i class="' + cls + (i % 6) + '"></i>' + U.esc(x.n) + ' ' + pc(x.f) + '</span>').join('') + '</div>';
+    return '<div class="card" id="rvMix"><h2>What the way is like</h2>' + (r.easy ? '<p class="dim">Made as an easy route: bike paths and quiet streets where it can, and flatter.</p>' : '') +
+      '<p>' + [paths ? pc(paths) + ' on bike paths and paths' : '', busy >= 0.01 ? pc(busy) + ' on main roads' : 'no main roads', s.length ? pc(smooth) + ' smooth' : ''].filter(Boolean).join(' · ') + '</p>' +
+      (w.length ? '<p class="dim">Type of way</p>' + bar(w, 'mw') : '') + (s.length ? '<p class="dim">Surface</p>' + bar(s, 'ms') : '') +
+      '<p class="dim" style="font-size:12px">From OpenStreetMap, through openrouteservice. Check it before riding with kids.</p></div>';
   }
   const cell = (l, v) => '<div class="st"><span class="lb">' + U.esc(l) + '</span><b class="big">' + U.esc(v) + '</b></div>';
   const ends = r => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return [{ lat: a[0], lon: a[1], cls: 'mst', html: 'S', size: [24, 24], z: 10 }].concat(CP.geo.dist(a[0], a[1], b[0], b[1]) > 30 ? [{ lat: b[0], lon: b[1], cls: 'mfi', html: '🏁', size: [26, 26] }] : []); };

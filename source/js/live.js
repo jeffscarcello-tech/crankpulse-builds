@@ -32,10 +32,11 @@
     const s = share();
     A().sheet('<h3>Share this ride</h3><div class="list">' +
       '<button class="item" id="shPub"><span class="l"><b>LiveTrack link</b><small>Send a link so family can watch you on a map. Anyone with the link can watch while you ride and for 3 days after.</small></span><span class="r">' + (s.pub ? 'On' : 'Off') + '</span></button>' +
-      '<button class="item" id="shTeam"><span class="l"><b>Group ride</b><small>See teammates on the map, send quick messages and mark hazards for the team</small></span><span class="r">' + U.esc(s.team ? s.tname || 'On' : 'Off') + '</span></button></div>' +
+      '<button class="item" id="shTeam"><span class="l"><b>Group ride</b><small>See teammates on the map, send quick messages and mark hazards for the team</small></span><span class="r">' + U.esc(s.team ? s.tname || 'On' : 'Off') + '</span></button>' + (s.team && CP.pack ? CP.pack.item() : '') + '</div>' +
       '<p class="dim" style="font-size:13px">Sharing starts when you start the ride and stops when you end it.</p><button class="btn pri" id="shOk">Done</button>');
     $('#shOk').onclick = () => { A().closeSheet(); A().render(); };
     $('#shPub').onclick = () => { s.pub = !s.pub; A().save(); shareSheet(); };
+    if (CP.pack) CP.pack.bind(shareSheet);
     $('#shTeam').onclick = () => {
       A().sheet('<h3>Group ride</h3><p class="dim">Loading your teams…</p>');
       call('/api/teams', {}, CP.riders.accountFor(CP.riders.cur()).tok).then(j => {

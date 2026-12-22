@@ -25,6 +25,10 @@
     { id: 'battery', name: 'Battery', unit: '%', get: (v, c) => c.battery == null ? NA : String(Math.round(c.battery * 100)) },
     { id: 'toStart', name: 'Distance to start', unit: 'km', get: (v, c) => c.home && c.home.d != null ? U.dist(c.home.d) : NA },
     { id: 'leaveBy', name: 'Head home by', unit: '', get: (v, c) => c.home && c.home.leave != null ? U.clock(c.home.leave) : NA },
+    { id: 'wind', name: 'Wind', unit: 'km/h', get: () => (CP.outside ? CP.outside.windText(CP.ride.state().rec) : NA) },
+    { id: 'air', name: 'Air temperature', unit: '°C', get: () => (CP.outside ? CP.outside.airText() : NA) },
+    { id: 'nextStop', name: 'Next stop', unit: 'km', get: () => (CP.outside ? CP.outside.nextText() : NA) },
+    { id: 'vsBest', name: 'Vs your best', unit: 'min', get: () => (CP.ghost ? CP.ghost.field() : NA) },
     { id: 'temperature', name: 'Temperature', unit: '°C', get: v => v.tmp == null ? NA : String(Math.round(v.tmp)) },
     /* heart rate */
     { id: 'hr', name: 'Heart rate', unit: 'bpm', s: 1, get: v => I(v.hr) },

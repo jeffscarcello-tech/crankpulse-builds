@@ -10,7 +10,7 @@ const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { me
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
 await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c7'); assert.match(h.j.updater.r, /installed/); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c8'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
   const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
@@ -459,5 +459,99 @@ await t('strava: connect, upload a FIT file, status, refresh, duplicate, busy, w
 await t('admin: 10 tries from one address then locked out; another address is fine', async () => {
   const post = async ip => { const fd = new FormData(); fd.append('pw', 'bad'); const r = await fetch(site.url + '/admin', { method: 'POST', body: fd, headers: { 'x-test-ip': ip } }); return r.text(); };
   let last; for (let i = 0; i < 11; i++) last = await post('3.3.3.3'); assert.match(last, /Too many/); assert.equal(await post('3.3.3.4'), 'Wrong password'); });
+/* ---------- loader c8: weather, stops, easy routes with what the way is made of, riding-area alerts ---------- */
+const fakeCache = () => { const m = new Map(); return { default: { match: async r => (m.has(r.url) ? new Response(m.get(r.url)) : undefined), put: async (r, res) => { m.set(r.url, await res.text()); } }, m }; };
+await t('weather (c8): signed in only, rounded place sent, answer shaped and cached; bad place and busy', async () => {
+  const H = { Authorization: 'Bearer ' + await signIn('wx@example.com', '6.9.8.1') }, real = globalThis.fetch, seen = [], C = fakeCache(); let mode = 'ok';
+  globalThis.caches = C;
+  globalThis.fetch = async (u, o) => {
+    if (!String(u).startsWith('https://api.open-meteo.com/')) return real(u, o);
+    seen.push({ u: String(u), ua: o && o.headers && o.headers['User-Agent'] });
+    if (mode === 'busy') return new Response('{}', { status: 502 });
+    const t0 = 1797890400; return new Response(JSON.stringify({ current: { time: t0, temperature_2m: 18.4, weather_code: 3, wind_speed_10m: 22.1, wind_direction_10m: 270, wind_gusts_10m: 35 }, hourly: { time: Array.from({ length: 12 }, (_, i) => t0 + i * 3600), temperature_2m: Array(12).fill(18), precipitation_probability: [0, 10, 70, 80, 20, 0, 0, 0, 0, 0, 0, 0], precipitation: [0, 0, 1.2, 2, 0, 0, 0, 0, 0, 0, 0, 0], weather_code: Array(12).fill(61), wind_speed_10m: Array(12).fill(20), wind_direction_10m: Array(12).fill(260) } }), { status: 200 });
+  };
+  try {
+    assert.equal((await call('/api/weather?lat=49.9&lon=-97.1')).s, 401, 'only for signed-in riders');
+    assert.equal((await call('/api/weather?lat=abc&lon=-97.1', { headers: H })).j.error, 'bad_place');
+    assert.equal((await call('/api/weather?lat=91&lon=-97.1', { headers: H })).j.error, 'bad_place');
+    const w = await call('/api/weather?lat=49.89512&lon=-97.13845', { headers: H });
+    assert.equal(w.s, 200); assert.match(seen[0].u, /latitude=49\.90&longitude=-97\.14/, 'only a rounded place (about 1 km) is sent'); assert.match(seen[0].ua, /^CrankPulse\//);
+    assert.equal(w.j.now.temp, 18.4); assert.equal(w.j.now.dir, 270); assert.equal(w.j.now.gust, 35); assert.equal(w.j.now.t, 1797890400000, 'times in ms');
+    assert.equal(w.j.hours.length, 12); assert.equal(w.j.hours[2].pop, 70); assert.equal(w.j.hours[2].rain, 1.2);
+    await call('/api/weather?lat=49.8961&lon=-97.1352', { headers: H }); assert.equal(seen.length, 1, 'the same square again comes from the cache');
+    mode = 'busy'; const b = await call('/api/weather?lat=40.1&lon=-80.1', { headers: H }); assert.equal(b.s, 503); assert.equal(b.j.error, 'weather_busy');
+  } finally { globalThis.fetch = real; delete globalThis.caches; }
+});
+await t('stops (c8): box checks, Overpass query, kinds and names cleaned, cached', async () => {
+  const H = { Authorization: 'Bearer ' + await signIn('stops@example.com', '6.9.8.2') }, real = globalThis.fetch, seen = [], C = fakeCache();
+  globalThis.caches = C;
+  globalThis.fetch = async (u, o) => {
+    if (!String(u).startsWith('https://overpass-api.de/')) return real(u, o);
+    seen.push({ q: decodeURIComponent(String(o.body).slice(5)), ua: o.headers['User-Agent'] });
+    return new Response(JSON.stringify({ elements: [
+      { type: 'node', lat: 49.9, lon: -97.1, tags: { amenity: 'toilets' } },
+      { type: 'node', lat: 49.901, lon: -97.101, tags: { amenity: 'drinking_water' } },
+      { type: 'way', center: { lat: 49.902, lon: -97.102 }, tags: { leisure: 'playground', name: 'Happy <b>Park</b>' } },
+      { type: 'node', lat: 49.903, lon: -97.103, tags: { shop: 'ice_cream', name: 'Scoops' } },
+      { type: 'node', lat: 49.904, lon: -97.104, tags: { amenity: 'cafe' } },
+      { type: 'node', lat: 49.905, lon: -97.105, tags: { shop: 'bicycle', name: 'Bike Shop' } },
+      { type: 'node', lat: 49.906, lon: -97.106, tags: { amenity: 'bicycle_repair_station' } },
+      { type: 'node', lat: 49.907, lon: -97.107, tags: { amenity: 'bench' } },
+      { type: 'way', tags: { leisure: 'playground' } }] }), { status: 200 });
+  };
+  try {
+    assert.equal((await call('/api/stops?b=49.8,-97.2,49.95,-97')).s, 401);
+    assert.equal((await call('/api/stops?b=49.8,-97.2,49.7,-97', { headers: H })).j.error, 'bad_box', 'south above north');
+    assert.equal((await call('/api/stops?b=49,-98,50,-97', { headers: H })).j.error, 'too_big');
+    const r = await call('/api/stops?b=49.8,-97.2,49.95,-97', { headers: H }); assert.equal(r.s, 200);
+    assert.match(seen[0].q, /node\["amenity"="toilets"\]\(49\.800,-97\.200,49\.950,-97\.000\);/); assert.match(seen[0].q, /nwr\["leisure"="playground"\]/); assert.match(seen[0].ua, /^CrankPulse\//);
+    assert.deepEqual(r.j.stops.map(x => x.k), ['toilet', 'water', 'play', 'ice', 'cafe', 'shop', 'fix'], 'each kind, and nothing else');
+    assert.equal(r.j.stops[2].lat, 49.902, 'a playground area uses its middle'); assert.equal(r.j.stops[2].n.includes('<'), false, 'names are cleaned');
+    await call('/api/stops?b=49.8,-97.2,49.95,-97', { headers: H }); assert.equal(seen.length, 1, 'the same box comes from the cache');
+  } finally { globalThis.fetch = real; delete globalThis.caches; }
+});
+await t('easy routes (c8): recommended, flat and no steps asked; surface and way type added up over the parts', async () => {
+  const H = { Authorization: 'Bearer ' + await signIn('easy@example.com', '6.9.8.3') }, real = globalThis.fetch, seen = [];
+  site.env.ORS_KEY = 'secret-ors';
+  globalThis.fetch = async (u, o) => {
+    if (!String(u).startsWith('https://api.heigit.org/openrouteservice/')) return real(u, o);
+    const q = JSON.parse(o.body); seen.push({ u: String(u), q });
+    const C = q.coordinates, coords = C.map((c, i) => [c[0], c[1], 230 + i]); if (C.length === 1) coords.push([C[0][0] + 0.01, C[0][1], 231], [C[0][0], C[0][1], 230]);
+    return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: 1000 }, segments: [{ steps: [] }],
+      extras: { surface: { values: [], summary: [{ value: 3, distance: 700, amount: 70 }, { value: 10, distance: 300, amount: 30 }] }, waytypes: { values: [], summary: [{ value: 6, distance: 600, amount: 60 }, { value: 3, distance: 300, amount: 30 }, { value: 1, distance: 100, amount: 10 }] } } } }] }), { status: 200 });
+  };
+  try {
+    const e = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1], [49.91, -97.1]], profile: 'road', easy: true }) });
+    assert.equal(e.s, 200, JSON.stringify(e.j)); const q = seen[0];
+    assert.match(q.u, /cycling-regular\/geojson$/, 'an easy route is a normal bike route even for a road bike'); assert.equal(q.q.preference, 'recommended');
+    assert.deepEqual(q.q.extra_info, ['surface', 'waytype']); assert.equal(q.q.options.profile_params.weightings.steepness_difficulty, 0); assert.deepEqual(q.q.options.avoid_features, ['steps', 'ferries']);
+    assert.deepEqual(e.j.mix, { s: { 3: 700, 10: 300 }, w: { 6: 600, 3: 300, 1: 100 } });
+    const n = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1], [49.91, -97.1]], profile: 'road' }) });
+    assert.match(seen[1].u, /cycling-road/); assert.equal(seen[1].q.preference, undefined, 'not easy: as before'); assert.deepEqual(seen[1].q.extra_info, ['surface', 'waytype']); assert.ok(n.j.mix, 'every road route says what it is made of');
+    const lp = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1]], round: { m: 5000, seed: 1 }, easy: true }) });
+    assert.equal(lp.s, 200); assert.deepEqual(seen[2].q.options.round_trip, { length: 5000, points: 4, seed: 1 }, 'an easy loop keeps the loop'); assert.equal(seen[2].q.options.profile_params.weightings.steepness_difficulty, 0);
+    const many = Array.from({ length: 60 }, (_, i) => [49.9 + i * 0.001, -97.1]);
+    const m = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: many, easy: true }) }); assert.equal(m.j.mix.s[3], 1400, 'two parts add up');
+  } finally { globalThis.fetch = real; delete site.env.ORS_KEY; }
+});
+await t('riding area alerts (c8): family phones only, never email; needs a family phone; own limit', async () => {
+  const pushes = [], sent = [], real = globalThis.fetch, H = { Authorization: 'Bearer ' + await signIn('area@example.com', '6.9.8.4') };
+  site.env.VAPID_PUBLIC = VPUB; site.env.VAPID_PRIVATE = vjwk.d; site.env.RESEND_API_KEY = 'k'; site.env.MAIL_FROM = 'CrankPulse <x@example.com>';
+  globalThis.fetch = async (u, o) => { if (String(u).startsWith('https://fcm.googleapis.com/')) { pushes.push(o); return new Response('', { status: 201 }); } if (String(u).startsWith('https://api.resend.com')) { sent.push(o); return new Response('{}', { status: 200 }); } return real(u, o); };
+  try {
+    assert.equal((await call('/api/alert', { method: 'POST', headers: H, body: JSON.stringify({ kind: 'area', rider: 'Mia', lat: 49.9, lon: -97.1, contacts: [{ email: 'mum@example.com' }] }) })).j.error, 'no_contacts', 'no family phone: nothing (an email contact is not used)');
+    assert.equal(sent.length, 0);
+    const c = (await call('/api/watch/code', { method: 'POST', headers: H, body: JSON.stringify({ rider: 'Mia' }) })).j.code, ph = phoneKeys();
+    assert.equal((await call('/api/watch/join', { method: 'POST', body: JSON.stringify({ code: c, name: 'Dad', sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/area1', keys: { p256dh: b64u(ph.e.getPublicKey()), auth: b64u(ph.auth) } } }) }, '6.9.8.5')).j.ok, true);
+    const a = await call('/api/alert', { method: 'POST', headers: H, body: JSON.stringify({ kind: 'area', rider: 'Mia', lat: 49.9, lon: -97.1, contacts: [{ email: 'mum@example.com' }] }) });
+    assert.equal(a.j.ok, true); assert.equal(a.j.pushed, 1); assert.equal(a.j.sent, 0); assert.equal(sent.length, 0, 'no email for the riding area');
+    const m = decrypt(ph, Buffer.from(pushes.pop().body)); assert.equal(m.title, 'Mia left their riding area'); assert.match(m.url, /maps\.google\.com\/\?q=49\.90000,-97\.10000/); assert.equal(m.kind, 'area'); assert.match(m.tag, /^cp-area-/);
+    const b = await call('/api/alert', { method: 'POST', headers: H, body: JSON.stringify({ kind: 'back', rider: 'Mia', lat: 49.9, lon: -97.1 }) }); assert.equal(b.j.ok, true);
+    assert.equal(decrypt(ph, Buffer.from(pushes.pop().body)).title, 'Mia is back in their riding area');
+    let last; for (let i = 0; i < 8; i++) last = await call('/api/alert', { method: 'POST', headers: H, body: JSON.stringify({ kind: 'area', rider: 'Mia' }) }); assert.equal(last.j.error, 'slow_down', '8 an hour');
+    const crash = await call('/api/alert', { method: 'POST', headers: H, body: JSON.stringify({ kind: 'crash', rider: 'Mia', contacts: [{ email: 'mum@example.com' }] }) }); assert.equal(crash.j.ok, true, 'area alerts do not use up the crash alerts');
+    assert.equal(sent.length, 1, 'a crash still emails');
+  } finally { globalThis.fetch = real; delete site.env.VAPID_PUBLIC; delete site.env.VAPID_PRIVATE; delete site.env.RESEND_API_KEY; delete site.env.MAIL_FROM; }
+});
 await site.close();
 console.log(pass + ' passed' + (process.exitCode ? ', SOME FAILED' : ''));

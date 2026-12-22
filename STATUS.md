@@ -6,19 +6,19 @@ Last updated: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, wit
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221k (v0.10, ride helpers and bike care)** pushed Dec 21, installed (health checked) | **c7** (unwrapped SHA-256 e3651b18…) uploaded Dec 21 through the connector, all 7 settings kept, no cron | `/api/health` |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261221l (v0.11, kids and family riding)** pushed Dec 22, installed (health checked) | **c8** uploaded Dec 22 through the connector, all 7 settings kept, no cron (c7 was e3651b18…, byte-identical to git fdf6e39) | `/api/health` |
 | Live | https://crankpulse.shotpulse.app | **cp-20261221j (v0.9, bike in the look)** pushed Dec 21 after Jeff's yes, installed (health checked) | **c7** (byte-identical to test c7), all 6 settings kept (DB, MAIL_FROM, ORS_KEY, RESEND_API_KEY, VAPID x2), no cron, no DEV_CODES | `/api/health` |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c7), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261221k, v0.10). `live/`: the live build (cp-20261221j, v0.9). v0.10 goes live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261221l, v0.11). `live/`: the live build (cp-20261221j, v0.9). v0.10 and v0.11 go live only after Jeff's yes (live also needs loader c8 first).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.10.1 for fixes, 0.11 for new features. Loader: c8 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.11.1 for fixes, 0.12 for new features. Loader: c9 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -142,6 +142,17 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Fixes: drop-down lists now use the normal text colour (they were dim). Sync fingerprint leaves care and tyre out while empty, so the update itself does not count as a change.
 - Tests: helpers.test 187/187 (new) and the full regression, all passing: app 251, buttons 32, help 128, nav 477, profile 237, ride 378, riders 192, roads 352, sensors 217, sheet 39, step9 35, strava 233, swipe 84, teams 333, tour 44 screens 3214, a11y, node tests (export 12, goals 17, nav 22, recorder 17, safety 13, segments 12, sensors 20, server 41). riders and step9 first failed on sync (care saved itself on first view); fixed and re-run green. Bundle syntax check clean.
 - Not tested: a real phone; speech heard on a real iPhone; battery Auto (iPhone Safari does not report the battery, so Auto does nothing there; On works).
+
+## v0.11 kids and family riding (Dec 22 2026, test site only), loader c8
+- `js/pack.js`: keep the group together on a group ride. Each phone works out who is ahead or behind (along the route, or along the way you are going) from the positions it already gets every 10 s; a line above the screen dots ("Mia 120 m behind"); a beep, message and voice when a rider is more than the set gap behind for 20 s (at most every 3 minutes per rider), and "The group is 300 m ahead" on the phone that dropped back. Gap in Share this ride, Group ride (off, 100 m to 1 km, 200 m to start). No server change.
+- `js/area.js`: riding area per rider (Settings, Safety and navigation): middle where the phone is, 300 m to 5 km. Out for 15 s: the kid's phone says to head back; with Tell family phones, a push (no email) to the phones that get that rider's alerts; back inside for 10 s: told too. At most 3 a ride. Server alert kinds `area` and `back`: push only, own limit 8 an hour, never uses the crash alert limit.
+- `js/ghost.js`: race your best. Past rides of the rider that start within 200 m of the route, are about as long and pass within 70 m of 24 points along it count; the fastest moving time to the route's end is the best. Field Vs your best (-0:42 ahead), a green or orange line above the dots, the spoken update adds it, "New best" at the finish. The route page shows the best time and how many rides.
+- `js/outside.js`: weather (Ride tab card, an hourly sheet, a rain warning within 45 minutes, fields Wind as head, tail or cross wind and Air temperature; checked every 20 minutes) and stops (toilets, drinking water, playgrounds, ice cream, cafés, bike shops, repair stands) within 150 m of a route on the route page and the maps, field Next stop; riding free, the stops around you on the ride map.
+- Routes: Easy routes switch (openrouteservice cycling-regular, recommended, flattest, no steps or ferries). Every road route now saves what it is made of; the route page shows "What the way is like" (bike paths, streets, main roads; asphalt, gravel...).
+- Loader c8: `/api/weather` (Open-Meteo, cached 15 minutes per ~1 km square, 60 an hour per rider) and `/api/stops` (Overpass at overpass-api.de, cached a day per box, box at most 0.6 degrees, 40 an hour), only the rounded place is sent; route asks for surface and way type and the easy options; alert kinds area/back. Free services, no keys, nothing to pay. Credits shown: "Weather data by Open-Meteo.com (CC BY 4.0)" and "© OpenStreetMap contributors". Open-Meteo is free for non-commercial use; if CrankPulse ever charges money, their paid plan is needed.
+- Fixes found by the tests: a help line missing a comma made an empty help entry; two riding-area messages could be sent at the same time (now one at a time); links in small print were dark blue on dark (now underlined in the text colour); the rain % was too faint in the light theme.
+- Tests: v011.test 149/149 (new; two phones for the group, fake weather, stops and routes), server.test 45/45 (4 new: weather, stops, easy routes, riding area), a11y 0 problems (weather sheet, route with mix, riding area sheet added), button audit 297 ids all named, full regression green (teams test: the streak check no longer depends on the day it runs).
+- Not tested: real phones, a real group ride, real Open-Meteo and Overpass answers (this workspace cannot reach them; the shapes follow their documentation), push on a real family phone for the riding area.
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.

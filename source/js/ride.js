@@ -6,7 +6,7 @@
   const $$ = (s, r) => [].slice.call((r || document).querySelectorAll(s));
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const DEFAULTS = { profile: 'road', weight: 75, autoPause: true, autoLapKm: 0, autoLapStart: false, autoScroll: 0, sound: true, remind: { time: 0, dist: 0, eat: 0, drink: 0, kcal: 0 }, pages: {},
-    ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
+    ftp: 200, maxHr: 190, ftpAt: 0, maxHrAt: 0, look: null, birth: 0, sex: '', restHr: 0, exp: '', bike: '', bikeKg: 0, care: null, tyre: null, area: null, packGap: 200, stopKinds: null, wheel: 2105, sensors: [], alerts: { hrLo: 0, hrHi: 0, pwrLo: 0, pwrHi: 0, cadLo: 0, cadHi: 0 }, workouts: [], wkId: '', trainer: { mode: 'erg', erg: 150, level: 30, sim: 0 } };
   /* the riding settings, filled in with defaults in place (always the same object, so S().x = f(S().y) is safe) */
   function S() {
     const st = A().st(), r = st.ride && typeof st.ride === 'object' ? st.ride : (st.ride = {});
@@ -41,6 +41,7 @@
     const n = R.rec.points.length; R.rec.fix(f);
     if (R.map) { R.map.setPos(f.lat, f.lon); if (R.rec.points.length > n) { const q = R.rec.points[R.rec.points.length - 1]; R.map.addPoint(q.lat, q.lon); } }
     if (active()) { if (CP.guide) CP.guide.fix(f); if (CP.live) CP.live.fix(f); }
+    else if (CP.outside) { const w = document.getElementById('wxIdle'); if (w && !w.firstChild && !w.dataset.ask) { w.dataset.ask = '1'; CP.outside.bindIdle(); } }
     paintGps();
   }
   function onErr(e) { R.gps = { state: e && e.code === 1 ? 'denied' : 'wait', acc: null }; paintGps(); }
@@ -122,6 +123,7 @@
     R.mapN = 0;
     app.innerHTML = '<div class="rs"><div class="rtop"><span id="rGps" class="gps"></span><span id="rSt" class="rstat"></span><span id="rLive" class="lpill" hidden></span><span id="rClk" class="rclk"></span><button id="rMore" class="rmore" aria-label="More">•••</button></div>' +
       '<div class="pages" id="rPages">' + pages.map((p, i) => '<section class="pg" data-i="' + i + '">' + pageHtml(p) + '</section>').join('') + '</div>' +
+      '<div class="rlines"><div class="rgrp" id="rGrp" hidden></div><div class="rgh" id="rGh" hidden></div></div>' +
       '<div class="dots" id="rDots">' + pages.map((p, i) => '<button data-i="' + i + '" aria-label="Screen ' + (i + 1) + '" aria-current="' + (i === R.pg) + '"></button>').join('') + '</div>' +
       '<div class="ralert" id="rAlert" hidden></div><div class="row ctl" id="rCtl"></div></div>';
     R.mounted = true; R.ctlKey = '';
@@ -136,7 +138,7 @@
     $('#rMore').onclick = () => CP.guide.moreSheet();
     const mc = $('#rMap');
     if (mc) {
-      CP.map.create(mc, { drag: false }).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.live) CP.live.onMap(m);
+      CP.map.create(mc, { drag: false }).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.outside) CP.outside.onMap(m); if (CP.live) CP.live.onMap(m);
         m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; lockMap(); };
         const mv = $('#mMove'); if (mv) mv.onclick = () => { if (m.dragging()) { lockMap(); return; } m.drag(true); mv.setAttribute('aria-pressed', 'true'); $('#mRe').hidden = false; A().toast('Drag the map to look around. ◎ goes back to you and to swiping.'); };
         $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
@@ -152,7 +154,7 @@
   }
   function unmount() {
     clearInterval(R.ticker); clearInterval(R.scrollT); R.ticker = R.scrollT = null; R.mounted = false; if (CP.helpers) CP.helpers.paintSaver();
-    if (R.map) { if (CP.guide) CP.guide.offMap(R.map); if (CP.live) CP.live.offMap(R.map); R.map.destroy(); R.map = null; } R.cells = [];
+    if (R.map) { if (CP.guide) CP.guide.offMap(R.map); if (CP.outside) CP.outside.offMap(R.map); if (CP.live) CP.live.offMap(R.map); R.map.destroy(); R.map = null; } R.cells = [];
   }
   function ctx(t) {
     const f = R.rec.lastFix;
@@ -168,6 +170,7 @@
     const c = ctx(t);
     CP.coach.paintWorkout(v, R.wkAt); CP.coach.paintTrainer(v);
     if (CP.guide) CP.guide.tick(v); if (CP.live) CP.live.tick(v); if (CP.safety && active()) CP.safety.tick(v, t); if (CP.helpers && active()) CP.helpers.tick(v, t);
+    if (active()) { if (CP.pack) CP.pack.tick(v, t); if (CP.area) CP.area.tick(v, t); if (CP.ghost) CP.ghost.tick(v); if (CP.outside && GPS_PROFILE(profile())) CP.outside.tick(v, t); }
     R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
     const st = $('#rSt'); if (st) { st.textContent = STAT[v.status] || ''; st.className = 'rstat ' + v.status; }
     const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
@@ -247,6 +250,9 @@
     if (CP.live) { if (again && A().st().live) CP.live.resume(); else CP.live.begin(); }
     if (CP.safety) CP.safety.begin(gps);
     if (CP.helpers) CP.helpers.begin(again ? R.rec.get(now()) : null);
+    if (CP.pack) CP.pack.begin(); if (CP.area) CP.area.begin();
+    if (CP.ghost) { const G = CP.guide && CP.guide.state(); CP.ghost.begin(G && G.r && !G.temp && gps ? G.r : null, R.who || CP.riders.cur()); }
+    if (CP.outside && gps) CP.outside.begin();
   }
   function stopSheet() {
     const rec = R.rec; if (rec.status === 'recording') rec.pause(now(), 'manual');
@@ -268,7 +274,7 @@
   }
   function end(savedId) {
     const tr = CP.ble.trainer(); if (tr) tr.set('off', null);
-    if (CP.guide) CP.guide.end(); if (CP.live) CP.live.end(); if (CP.safety) CP.safety.end(); if (CP.helpers) CP.helpers.end();
+    if (CP.guide) CP.guide.end(); if (CP.live) CP.live.end(); if (CP.safety) CP.safety.end(); if (CP.helpers) CP.helpers.end(); if (CP.ghost) CP.ghost.end();
     unmount(); wakeOff(); clearTimeout(R.alT); R.wk = null; R.wkAt = null; R.who = null; const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre); R.rec.lastFix = pre || null; R.profile = null; R.ctlKey = '';
     CP.store.clearActive().catch(() => {}); R.recover = null;
     if (savedId) { A().toast('Ride saved'); CP.history.open(savedId); A().go('history'); } else { A().toast('Ride discarded'); A().go('ride'); }
@@ -300,12 +306,12 @@
     return (R.recover ? recoverHtml() : '') +
       '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
       '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
-      '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
+      '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + (CP.outside && GPS_PROFILE(profile()) ? CP.outside.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
       '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
   }
   function bindIdle() {
     $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
-    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle();
+    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle(); if (CP.outside && GPS_PROFILE(profile())) CP.outside.bindIdle();
     if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
   }
   function leave() { if (!active()) gpsOff(); }

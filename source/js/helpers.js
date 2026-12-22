@@ -30,6 +30,7 @@
     if (has('hr') && v.hr != null) out.push('heart rate ' + Math.round(v.hr));
     if (has('pwr') && v.p30 != null) out.push('power ' + Math.round(v.p30) + ' watts');
     if (has('clock')) out.push('the time is ' + U.clock(now()));
+    if (CP.ghost && CP.ghost.spoken()) out.push(CP.ghost.spoken());
     return out.length ? out.join('. ') + '.' : '';
   }
   /* say it now, or wait (up to 20 s) for the voice to be free */

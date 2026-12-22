@@ -8,7 +8,7 @@
   const now = () => (root.__cpNow ? root.__cpNow() : Date.now());
   const PCOL = ['#2f9bff', '#ff9f1c', '#2ed47a', '#e879f9', '#ffd400', '#ff6b6b', '#22d3ee', '#a78bfa'];
   /* settings that belong to a rider: the ride screen keeps the current rider's copy in its settings */
-  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'maxHrAt', 'alerts', 'wkId', 'look', 'birth', 'sex', 'restHr', 'exp', 'bike', 'bikeKg', 'care', 'tyre'];
+  const PERSONAL = ['weight', 'ftp', 'ftpAt', 'maxHr', 'maxHrAt', 'alerts', 'wkId', 'look', 'birth', 'sex', 'restHr', 'exp', 'bike', 'bikeKg', 'care', 'tyre', 'area'];
   const SYNCED = PERSONAL.concat(['c', 'goal', 'weekly', 'seen', 'ice']);
   const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   const st = () => A().st();
@@ -29,7 +29,7 @@
   /* the settings to use for any rider: the live ride settings for the current one */
   const prefs = r => (r && r.id === cur() ? CP.ride.cfg() : r);
   /* keys added later count only once they are set, so an update of the app does not make every phone's copy look newer */
-  const LATER = ['care', 'tyre'];
+  const LATER = ['care', 'tyre', 'area'];
   const hashOf = r => JSON.stringify(SYNCED.filter(k => LATER.indexOf(k) < 0).map(k => r[k] === undefined ? null : r[k]).concat([r.id === 'me' ? '' : r.name || '', r.link ? r.link.email : '']).concat(LATER.filter(k => r[k] != null).map(k => [k, r[k]])));
   const clock = () => Date.now();   // real time for 'which copy is newest' across phones
   /* copy the current rider's settings from the ride settings into the rider (called before every save);

@@ -102,7 +102,7 @@
     const hasEle = P.filter(q => q[2] != null).length >= P.length * 0.8;
     if (hasEle) { let last = null; P.forEach(q => { if (q[2] == null) q[2] = last; else last = q[2]; }); const first = P.find(q => q[2] != null); P.forEach(q => { if (q[2] == null) q[2] = first[2]; }); }
     else P.forEach(q => { q[2] = null; });
-    const r = { road: !!o.road, seed: o.seed == null ? undefined : o.seed, id: o.id || 'rt' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: String(o.name || 'Route').slice(0, 60), src: o.src || 'file', pts: P, d, len: d[d.length - 1], hasEle, at: o.at || Date.now() };
+    const r = { road: !!o.road, easy: !!o.easy || undefined, mix: o.mix && typeof o.mix === 'object' ? o.mix : undefined, seed: o.seed == null ? undefined : o.seed, id: o.id || 'rt' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: String(o.name || 'Route').slice(0, 60), src: o.src || 'file', pts: P, d, len: d[d.length - 1], hasEle, at: o.at || Date.now() };
     r.cues = (o.cues && o.cues.length ? snapCues(r, o.cues) : turns(r));
     r.asc = 0; if (hasEle) { const s = sample(r, 25); for (let i = 1; i < s.length; i++) if (s[i].e > s[i - 1].e) r.asc += s[i].e - s[i - 1].e; r.asc = Math.round(r.asc); }
     r.climbs = hasEle ? climbs(r) : [];
@@ -258,8 +258,8 @@
   const ARROW = { left: '⬅', right: '➡', slightleft: '↖', slightright: '↗', sharpleft: '↙', sharpright: '↘', uturn: '↩', straight: '⬆', roundabout: '⟳', finish: '🏁', summit: '⛰', water: '💧', food: '🍴', danger: '⚠', info: 'ℹ' };
   const say = c => (WORDS[c.type] || 'Note') + (c.name && !/^(left|right|straight)$/i.test(c.name) ? ': ' + c.name : '');
   /* small copy for storing: the points and the file's turns (the rest is worked out again) */
-  const pack = r => ({ id: r.id, name: r.name, src: r.src, at: r.at, road: r.road || undefined, seed: r.seed, pts: r.pts, cues: r.src === 'file' || r.road ? r.cues.filter(c => c.type !== 'finish').map(c => ({ lat: r.pts[c.i][0], lon: r.pts[c.i][1], type: c.type, name: c.name })) : null });
-  const unpack = o => make(o.pts, { id: o.id, name: o.name, src: o.src, at: o.at, cues: o.cues, road: o.road, seed: o.seed });
+  const pack = r => ({ id: r.id, name: r.name, src: r.src, at: r.at, road: r.road || undefined, easy: r.easy || undefined, mix: r.mix || undefined, seed: r.seed, pts: r.pts, cues: r.src === 'file' || r.road ? r.cues.filter(c => c.type !== 'finish').map(c => ({ lat: r.pts[c.i][0], lon: r.pts[c.i][1], type: c.type, name: c.name })) : null });
+  const unpack = o => make(o.pts, { id: o.id, name: o.name, src: o.src, at: o.at, cues: o.cues, road: o.road, seed: o.seed, easy: o.easy, mix: o.mix });
   /* a road route from the server (OpenRouteService) into points and turn prompts for make(). The service gives the turns
      with street names; at a point the rider tapped it starts again, so the turn there is worked out from the shape. */
   function road(j) {
@@ -272,7 +272,7 @@
       if (Math.abs(w) >= 40) cues.push({ i, lat: P[i][0], lon: P[i][1], type: kindOf(w), name: '' });
     });
     cues.sort((x, y) => x.i - y.i);
-    return { pts: P, cues: cues.map(c => ({ lat: c.lat, lon: c.lon, type: c.type, name: c.name })), dist: j.dist };
+    return { pts: P, cues: cues.map(c => ({ lat: c.lat, lon: c.lon, type: c.type, name: c.name })), dist: j.dist, mix: j.mix && typeof j.mix === 'object' ? j.mix : undefined };
   }
   /* compass word for a bearing */
   const compass = b => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((b % 360) + 360) % 360 / 45) % 8];

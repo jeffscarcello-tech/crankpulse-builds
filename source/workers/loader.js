@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c7';
+const LOADER = 'c8';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -530,12 +530,14 @@ async function alert(request, env) {
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const u = await who(request, env); if (!u) return json({ error: 'signed_out' }, 401);
   const b = await body(request) || {}; const kind = String(b.kind || ''), rider = cleanText(b.rider, 40) || u.name || 'A CrankPulse rider';
-  if (['crash', 'test', 'ok', 'sos'].indexOf(kind) < 0) return json({ error: 'bad_alert' }, 400);
-  const list = (Array.isArray(b.contacts) ? b.contacts : []).map(c => ({ name: cleanText(c && c.name, 40), email: String(c && c.email || '').trim().toLowerCase() })).filter(c => EMAIL_RE.test(c.email));
+  if (['crash', 'test', 'ok', 'sos', 'area', 'back'].indexOf(kind) < 0) return json({ error: 'bad_alert' }, 400);
+  const pushOnly = kind === 'area' || kind === 'back';
+  const list = (pushOnly ? [] : Array.isArray(b.contacts) ? b.contacts : []).map(c => ({ name: cleanText(c && c.name, 40), email: String(c && c.email || '').trim().toLowerCase() })).filter(c => EMAIL_RE.test(c.email));
   const to = list.filter((c, i) => list.findIndex(x => x.email === c.email) === i).slice(0, MAX_ICE);   // the first of any copies
   const watchers = (await env.DB.prepare('SELECT id, ep, k, a FROM watchers WHERE uid = ?1').bind(u.id).all()).results || [];
   if (!to.length && !watchers.length) return json({ error: 'no_contacts' }, 400);
-  if (!(await allow(env, 'al:h:' + u.id, 6, 3600000)) || !(await allow(env, 'al:d:' + u.id, 20, 86400000))) return json({ error: 'slow_down' }, 429);
+  if (pushOnly && !watchers.length) return json({ error: 'no_contacts' }, 400);
+  if (pushOnly ? !(await allow(env, 'ar:h:' + u.id, 8, 3600000)) : !(await allow(env, 'al:h:' + u.id, 6, 3600000)) || !(await allow(env, 'al:d:' + u.id, 20, 86400000))) return json({ error: 'slow_down' }, 429);
   const lat = Number(b.lat), lon = Number(b.lon), hasPos = isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
   const where = hasPos ? 'Location: https://maps.google.com/?q=' + lat.toFixed(5) + ',' + lon.toFixed(5) + '\n' : 'The phone did not have a location.\n';
   const liveRow = /^l[a-f0-9]{16}$/.test(String(b.live || '')) ? await env.DB.prepare('SELECT id, pub FROM live WHERE id = ?1 AND uid = ?2').bind(b.live, u.id).first() : null;
@@ -546,7 +548,7 @@ async function alert(request, env) {
     sos: ['CrankPulse: ' + rider + ' needs help', rider + ' pressed the emergency button in CrankPulse at ' + at + '.\n\n' + where + map + '\nPlease try to call them now.'],
     ok: ['CrankPulse: ' + rider + ' is OK', rider + ' says they are OK (' + at + '). You can ignore the earlier alert.\n\n' + where],
     test: ['CrankPulse: test alert for ' + rider, 'This is only a test. Nothing has happened.\n\n' + rider + ' added you as an emergency contact in CrankPulse, the bike computer app. If their phone detects a crash and they do not cancel, you get an email like this with their location.\n\n' + where]
-  }[kind];
+  }[kind] || ['', ''];
   const tip = kind === 'test' ? '\n\nSo a real alert is not missed: add this sender to your VIPs (iPhone Mail: tap the sender, Add to VIP, then in the iPhone Settings, Notifications, Mail, turn on sounds for VIP) or, in Gmail, make a filter for this sender with "Never send it to Spam" and "Always mark it as important", and allow Gmail notifications. Even better: ask ' + rider + ' for a CrankPulse alerts code, so alerts pop up on your phone.' : '';
   const foot = tip + '\n\nSent by CrankPulse for the account of ' + by + ', who listed you as an emergency contact. Reply to them, not to this email.';
   const sent = [], failed = [];
@@ -557,9 +559,9 @@ async function alert(request, env) {
   /* push to the family phones that asked for alerts (they open the live map or the location when tapped) */
   const origin = new URL(request.url).origin;
   const link = liveRow && liveRow.pub && kind !== 'ok' ? origin + '/l/' + liveRow.id : hasPos ? 'https://maps.google.com/?q=' + lat.toFixed(5) + ',' + lon.toFixed(5) : origin + '/';
-  const P = { crash: [rider + ' may have crashed', 'A hard impact, then no movement. Tap for the location, then call them.'], sos: [rider + ' needs help', 'They pressed the emergency button. Tap for the location, then call them.'], ok: [rider + ' is OK', 'You can ignore the earlier alert.'], test: ['Test alert for ' + rider, 'Only a test. This is how a crash alert from CrankPulse looks.'] }[kind];
+  const P = { area: [rider + ' left their riding area', 'Tap to see where they are.'], back: [rider + ' is back in their riding area', 'All good.'], crash: [rider + ' may have crashed', 'A hard impact, then no movement. Tap for the location, then call them.'], sos: [rider + ' needs help', 'They pressed the emergency button. Tap for the location, then call them.'], ok: [rider + ' is OK', 'You can ignore the earlier alert.'], test: ['Test alert for ' + rider, 'Only a test. This is how a crash alert from CrankPulse looks.'] }[kind];
   let pushed = 0;
-  for (const w of watchers) { if (await pushTo(env, w, { title: P[0], body: P[1], url: link, tag: 'cp-alert-' + u.id, kind }, kind === 'test' ? 3600 : 86400)) pushed++; }
+  for (const w of watchers) { if (await pushTo(env, w, { title: P[0], body: P[1], url: link, tag: (pushOnly ? 'cp-area-' : 'cp-alert-') + u.id, kind }, kind === 'test' || pushOnly ? 3600 : 86400)) pushed++; }
   const ok = sent.length + pushed > 0;
   return json({ ok, sent: sent.length, pushed, failed, error: ok ? undefined : 'mail_failed' }, ok ? 200 : 502);
 }
@@ -662,16 +664,18 @@ async function route(request, env) {
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const u = await who(request, env); if (!u) return json({ error: 'signed_out' }, 401);
   if (!env.ORS_KEY) return json({ error: 'no_routing' }, 503);
-  const b = await body(request) || {}, prof = ORS_PROFILE[b.profile] || 'cycling-regular';
+  const b = await body(request) || {}, easy = b.easy === true, prof = easy ? 'cycling-regular' : ORS_PROFILE[b.profile] || 'cycling-regular';
   const pts = (Array.isArray(b.pts) ? b.pts : []).map(q => [Number(q && q[0]), Number(q && q[1])]).filter(q => isFinite(q[0]) && isFinite(q[1]) && Math.abs(q[0]) <= 90 && Math.abs(q[1]) <= 180);
   const round = b.round && isFinite(+b.round.m) ? { m: Math.max(2000, Math.min(200000, Math.round(+b.round.m))), seed: Math.max(0, Math.min(999, Math.round(+b.round.seed || 0))) } : null;
   if (round ? pts.length !== 1 : pts.length < 2 || pts.length > 60) return json({ error: 'bad_points' }, 400);
   if (!(await allow(env, 'rt:m:' + u.id, ROUTE_MIN, 60000)) || !(await allow(env, 'rt:d:' + u.id, ROUTE_DAY, 86400000))) return json({ error: 'slow_down' }, 429);
   const legs = []; if (round) legs.push(pts); else for (let i = 0; i < pts.length - 1; i += 49) legs.push(pts.slice(i, i + 50));   // at most 50 points a call
-  const out = { pts: [], cues: [], wp: [], dist: 0 };
+  const out = { pts: [], cues: [], wp: [], dist: 0, mix: { s: {}, w: {} } };
   for (const leg of legs) {
     const q = { coordinates: leg.map(p => [p[1], p[0]]), elevation: true, instructions: true, units: 'm', language: 'en', radiuses: leg.map(() => round ? -1 : 2000) };
+    q.extra_info = ['surface', 'waytype'];
     if (round) q.options = { round_trip: { length: round.m, points: 4, seed: round.seed } };
+    if (easy) { q.preference = 'recommended'; q.options = Object.assign(q.options || {}, { avoid_features: ['steps', 'ferries'], profile_params: { weightings: { steepness_difficulty: 0 } } }); }
     let r, j; try { r = await fetch('https://api.heigit.org/openrouteservice/v2/directions/' + prof + '/geojson', { method: 'POST', headers: { Authorization: env.ORS_KEY, 'Content-Type': 'application/json', Accept: 'application/geo+json' }, body: JSON.stringify(q) }); j = await r.json().catch(() => null); } catch (e) { return json({ error: 'routing_down' }, 502); }
     if (!r.ok || !j || !j.features || !j.features[0]) { const code = j && j.error && j.error.code; return json({ error: r.status === 429 ? 'routing_busy' : code === 2010 || code === 2009 || r.status === 404 ? 'no_road' : 'routing_failed' }, r.status === 429 ? 503 : 422); }
     const f = j.features[0], c = (f.geometry && f.geometry.coordinates) || [], base = out.pts.length ? out.pts.length - 1 : 0;
@@ -685,11 +689,69 @@ async function route(request, env) {
     });
     if (out.wp.length || legs.length > 1) out.wp.push(out.pts.length - 1);
     out.dist += (f.properties && f.properties.summary && f.properties.summary.distance) || 0;
+    const ex = (f.properties && f.properties.extras) || {};
+    [['surface', 's'], ['waytypes', 'w']].forEach(([k, o]) => ((ex[k] && ex[k].summary) || []).forEach(x => { const v = Math.round(Number(x.value)); if (isFinite(v) && v >= 0 && v < 100 && isFinite(+x.distance)) out.mix[o][v] = Math.round((out.mix[o][v] || 0) + +x.distance); }));
   }
   if (out.pts.length < 2) return json({ error: 'no_road' }, 422);
   out.wp = [...new Set(out.wp)].filter(i => i > 0 && i < out.pts.length - 1);
   out.dist = Math.round(out.dist);
+  if (!Object.keys(out.mix.s).length && !Object.keys(out.mix.w).length) delete out.mix;
   return json(out);
+}
+
+/* ---------- weather (Open-Meteo, free, no key) and stops along the way (OpenStreetMap through Overpass, free) ----------
+   Both are asked from here, not from the phone, so answers are cached for everyone (weather 15 minutes per ~1 km square,
+   stops a day per box) and the outside services get few calls. Only the rounded place is sent, never who asks. */
+const UA = 'CrankPulse/1.0 (+https://crankpulse.shotpulse.app)';
+const cacheKey = k => new Request('https://cache.crankpulse.invalid/' + k);
+async function cached(key, ttl, make) {
+  const c = typeof caches !== 'undefined' ? caches.default : null;
+  if (c) { const hit = await c.match(cacheKey(key)).catch(() => null); if (hit) return hit.json(); }
+  const v = await make(); if (!v) return null;
+  if (c) await c.put(cacheKey(key), new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + ttl } })).catch(() => {});
+  return v;
+}
+async function weather(request, env) {
+  if (request.method !== 'GET') return json({ error: 'not_found' }, 404);
+  const u = await who(request, env); if (!u) return json({ error: 'signed_out' }, 401);
+  const q = new URL(request.url).searchParams, lat = Number(q.get('lat')), lon = Number(q.get('lon'));
+  if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || q.get('lat') === null || q.get('lon') === null) return json({ error: 'bad_place' }, 400);
+  if (!(await allow(env, 'wx:' + u.id, 60, 3600000))) return json({ error: 'slow_down' }, 429);
+  const la = lat.toFixed(2), lo = lon.toFixed(2);
+  const v = await cached('wx/' + la + ',' + lo, 900, async () => {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m&forecast_hours=12&timeformat=unixtime&wind_speed_unit=kmh&timezone=GMT';
+    let r, j; try { r = await fetch(url, { headers: { 'User-Agent': UA } }); j = await r.json(); } catch (e) { return null; }
+    if (!r.ok || !j || !j.current || !j.hourly || !Array.isArray(j.hourly.time)) return null;
+    const c = j.current, h = j.hourly, n = x => (x == null || !isFinite(+x) ? null : +x);
+    return { at: Date.now(), now: { t: n(c.time) * 1000, temp: n(c.temperature_2m), code: n(c.weather_code), wind: n(c.wind_speed_10m), dir: n(c.wind_direction_10m), gust: n(c.wind_gusts_10m) },
+      hours: h.time.slice(0, 12).map((t, i) => ({ t: t * 1000, temp: n(h.temperature_2m[i]), pop: n((h.precipitation_probability || [])[i]), rain: n((h.precipitation || [])[i]), code: n((h.weather_code || [])[i]), wind: n((h.wind_speed_10m || [])[i]), dir: n((h.wind_direction_10m || [])[i]) })) };
+  });
+  return v ? json(v) : json({ error: 'weather_busy' }, 503);
+}
+const STOP_Q = [['toilet', 'node["amenity"="toilets"]'], ['water', 'node["amenity"="drinking_water"]'], ['play', 'nwr["leisure"="playground"]'], ['ice', 'node["amenity"="ice_cream"]'], ['ice', 'node["shop"="ice_cream"]'], ['cafe', 'node["amenity"="cafe"]'], ['shop', 'node["shop"="bicycle"]'], ['fix', 'node["amenity"="bicycle_repair_station"]']];
+function stopKind(t) {
+  t = t || {};
+  if (t.amenity === 'toilets') return 'toilet'; if (t.amenity === 'drinking_water') return 'water'; if (t.leisure === 'playground') return 'play';
+  if (t.amenity === 'ice_cream' || t.shop === 'ice_cream') return 'ice'; if (t.amenity === 'cafe') return 'cafe'; if (t.shop === 'bicycle') return 'shop'; if (t.amenity === 'bicycle_repair_station') return 'fix';
+  return null;
+}
+async function stops(request, env) {
+  if (request.method !== 'GET') return json({ error: 'not_found' }, 404);
+  const u = await who(request, env); if (!u) return json({ error: 'signed_out' }, 401);
+  const b = String(new URL(request.url).searchParams.get('b') || '').split(',').map(Number);
+  if (b.length !== 4 || b.some(x => !isFinite(x)) || b[0] >= b[2] || b[1] >= b[3] || Math.abs(b[0]) > 90 || Math.abs(b[2]) > 90 || Math.abs(b[1]) > 180 || Math.abs(b[3]) > 180) return json({ error: 'bad_box' }, 400);
+  if (b[2] - b[0] > 0.6 || b[3] - b[1] > 0.6) return json({ error: 'too_big' }, 400);
+  if (!(await allow(env, 'st:' + u.id, 40, 3600000))) return json({ error: 'slow_down' }, 429);
+  const box = b.map(x => (Math.round(x * 1000) / 1000).toFixed(3)).join(',');
+  const v = await cached('stops/' + box, 86400, async () => {
+    const ql = '[out:json][timeout:20];(' + STOP_Q.map(x => x[1] + '(' + box + ');').join('') + ');out center 600;';
+    let r, j; try { r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(ql) }); j = await r.json(); } catch (e) { return null; }
+    if (!r.ok || !j || !Array.isArray(j.elements)) return null;
+    const out = [];
+    j.elements.forEach(e => { const k = stopKind(e.tags), lat = e.lat != null ? e.lat : e.center && e.center.lat, lon = e.lon != null ? e.lon : e.center && e.center.lon; if (!k || !isFinite(lat) || !isFinite(lon)) return; out.push({ k, lat: +(+lat).toFixed(6), lon: +(+lon).toFixed(6), n: cleanText(e.tags && e.tags.name, 50) || undefined }); });
+    return { at: Date.now(), stops: out.slice(0, 600) };
+  });
+  return v ? json(v) : json({ error: 'stops_busy' }, 503);
 }
 
 /* ---------- Strava: connect (OAuth), upload a ride's FIT file, upload status, disconnect, and Strava's webhook ---------- */
@@ -862,6 +924,8 @@ export default {
     if (p === '/api/alert') return alert(request, env);
     if (p.startsWith('/api/watch/')) return watch(request, env, p.slice(11));
     if (p === '/api/route') return route(request, env);
+    if (p === '/api/weather') return weather(request, env);
+    if (p === '/api/stops') return stops(request, env);
     if (p.startsWith('/api/strava/')) return strava(request, env, p.slice(12), ctx);
     if (p === '/strava/done' || p === '/strava/hook') return strava(request, env, p.slice(8), ctx);
     if (p === '/admin') {
