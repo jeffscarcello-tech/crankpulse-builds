@@ -23,7 +23,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 22 2026, cp-20261221l (v0.11), loader c8: keep the group together, riding area for kids, race your best time, weather and wind, toilets/water/playgrounds along the way, easy routes and what the way is like. Test site.
 - Dec 22 2026, cp-20261222a (v0.12), loader c9: maps for no signal (OpenFreeMap through MapLibre, saved per route or around you, within OpenFreeMap's limits), Simple map fallback. Live Dec 22.
 - Dec 22 2026, cp-20261222b (v0.13), loader c9: bike radar (Garmin Varia and compatible: strip, beep, voice, fields) and gears from speed and cadence. Live Dec 22.
-- Dec 22 2026, cp-20261222c (v0.14), loader c10: badges and unlocks, year in review with every ride on one map, share pictures, before-ride check and lights reminder, plan a family ride (who is coming, calendar, weather), team routes, training plan rides. Test site only.
+- Dec 22 2026, cp-20261222c (v0.14), loader c10: badges and unlocks, year in review with every ride on one map, share pictures, before-ride check and lights reminder, plan a family ride (who is coming, calendar, weather), team routes, training plan rides. Live Dec 22.
 - Dec 21 2026: live site at https://crankpulse.shotpulse.app (Worker crankpulse, D1 crankpulse), updater u2 installs test/ and live/.
 
 ## How it works

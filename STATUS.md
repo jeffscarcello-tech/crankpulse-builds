@@ -7,7 +7,7 @@ Last updated: Dec 22 2026 (v0.14 on the test site). Before that: Dec 21 2026 (v0
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222c (v0.14, badges, year in review, family rides, training plan rides)** pushed Dec 22 | **c10** (uploaded Dec 22, read-back matches, 7 settings kept) |
-| Live | https://crankpulse.shotpulse.app | **cp-20261222b (v0.13)** pushed Dec 22 after Jeff's yes | **c9** (copied byte-identical from test Dec 22, same 6 settings) |
+| Live | https://crankpulse.shotpulse.app | **cp-20261222c (v0.14)** pushed Dec 22 after Jeff's yes | **c10** (copied byte-identical from test Dec 22; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
@@ -173,7 +173,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Tests: v013.test 82 (fake radar on the fake Bluetooth radio: pairing, silent, clear, a car closing from 120 to 30 m, second car, renamed id, passing and clear tone, signal-strength and far records ignored, sounds off, lost and reconnect, strip beside the numbers at 5 sizes; gears: presets, own gears and refusals, 50×17, shifts, ring stickiness, mid-shift dash, coasting, one ring); sensors unit 21 (radar messages); sensors browser 217; v012 76; full regression green.
 - Not tested: a real radar (the message format is from open-source apps, not Garmin), real gear shifting noise.
 
-## v0.14 badges, year in review, family rides, training plan rides (Dec 22 2026, test site only), loader c10
+## v0.14 badges, year in review, family rides, training plan rides (Dec 22 2026, test and live; live after Jeff's yes), loader c10
 - **Badges and unlocks** (`js/badges.js`): 14 one-off badges (first ride, 5/10/25/50/100 km in one go, 100 m climbed, an hour, before 8 am, 25 km/h, route finished, indoor, three days in a row, Saturday and Sunday of one weekend), shown in Progress, Trophies under the trophies, each with how to earn it and what it unlocks. **Unlocks**: party hat (level 2), bike wings (3), crown (5), wizard hat (8), lightning bolts (Twenty-five badge), Viking helmet (Hill climber), trophy on the bike (Half century). Locked items in the look maker have a 🔒 and say what opens them; Random never picks them; a locked one is dropped on Save. One cheer after a ride for new badges, a new level and what it unlocked; a rider from before badges gets theirs counted quietly. Worked out on the phone from the rider's saved rides (which are in the cloud), so they come back on a new phone. Ids are permanent; add new ones at the end.
 - **Year in review** (`js/year.js`): History, Year in review and map: rides, distance, time, climbing, days riding, badges; longest ride and biggest climb (tap to open); favourite route (the saved route ridden most, from the route name now saved with each ride); month by month; badges earned that year; **Where I've been**: every GPS ride of the year on one map (a small outline of up to 80 points is now kept with each ride; older rides get theirs from the full ride once). Years plus All time.
 - **Share pictures** (`js/share.js`): from a ride (History, Share a picture of this ride) or the year: a 1080×1350 PNG made on the phone with the route outline (no map tiles, so no street names and no map copyright), distance, time, climbing and the rider's cartoon. Share sheet, or Save picture.
@@ -193,7 +193,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 3b. Trainer test: install Bluefy (free, App Store), open the test site in it, sign in, Settings, Sensors, Add a sensor, Smart trainer. Then Indoor, Workout, Ramp FTP test or Sweet spot. Tell me the trainer's make and model.
 4. Google Maps: a website-restricted key if you want the Google map instead of OpenStreetMap.
 5. Real web address (for example crankpulse.app, $8.20/yr) is a later decision; nothing bought. The test address ends in .jeffscarcello.workers.dev (account-wide).
-6. Live site: DONE (Dec 21, Jeff's yes) at https://crankpulse.shotpulse.app. ORS_KEY added by Jeff (Dec 21); live health shows routing on and the other bindings are kept. It was saved as a plain-text variable, not a Secret (works the same; only shows in the dashboard).
+6. Live site: DONE (Dec 21, Jeff's yes) at https://crankpulse.shotpulse.app. ORS_KEY added by Jeff (Dec 21); live health shows routing on and the other bindings are kept. Moved to a Secret on Dec 22 with Jeff's yes (value never shown).
 7. Road routing: DONE (openrouteservice, Jeff's free HeiGIT key, Dec 21).
 8. Text-message alerts: Jeff said no (costs money). Push alerts to family phones plus the loud-email tip instead (v0.6.1).
 9. Try crash detection (Settings, Safety, Test alert) and LiveTrack on your iPhone.
