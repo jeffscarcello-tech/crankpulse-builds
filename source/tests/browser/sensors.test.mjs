@@ -119,7 +119,7 @@ console.log('\n=== C. indoor workout on the smart trainer ===');
   await tap(page, '#wkSkip', 'Next step'); log((await text(page, '#wkName')) === 'Easy', 'C: Next step skips ahead');
   await ride(page, 2); log(await page.evaluate(() => window.__bt.erg) === 138, 'C: easy step at 55% = 138 W');
   /* the trainer page: resistance and slope */
-  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(200);
+  await page.evaluate(() => { CP.ride.page(1); }); await page.waitForTimeout(200);
   await all3(page, 'C trainer page'); await page.screenshot({ path: SHOTS + '/sn-c3-trainer.png' });
   log((await text(page, '#tSt')).includes('workout sets the power'), 'C: trainer page says the workout is in charge');
   await tap(page, '#trMode button[data-m="level"]', 'Trainer Resistance'); await ride(page, 1); log((await lastCtrl(page))[0] === 0x04 && (await page.evaluate(() => window.__bt.level)) === 30, 'C: resistance mode sends 30%');
@@ -140,7 +140,7 @@ console.log('\n=== C. indoor workout on the smart trainer ===');
   await page.evaluate(() => { window.__bt.hr = 176; }); await ride(page, 12); log((await text(page, '#rAlert')).includes('Heart rate high'), 'C: heart rate above 170 for 10 s gives an alert');
   await page.evaluate(() => { window.__bt.hr = 150; });
   /* screens with power fields fit at every size */
-  for (const i of [2, 3, 4]) { await page.evaluate(k => { document.querySelector('#rPages').scrollLeft = k * document.querySelector('#rPages').clientWidth; }, i); await page.waitForTimeout(120); await layout(page, 'C indoor page ' + (i + 1)); }
+  for (const i of [2, 3, 4]) { await page.evaluate(k => { CP.ride.page(k); }, i); await page.waitForTimeout(120); await layout(page, 'C indoor page ' + (i + 1)); }
   /* finish: power numbers saved, FIT has NP and TSS */
   await ride(page, 2900);   // most of the 56 minutes: a workout only counts as finished from 80%
   await tap(page, '#cS', 'Stop'); await tap(page, '#sSave', 'Save ride'); await page.waitForSelector('#hBack');
@@ -193,7 +193,7 @@ console.log('\n=== E. outdoor with sensors ===');
   await page.evaluate(f => { window.__t = f.t; window.__feed(f); }, fx[0]); await tap(page, '#rStart', 'Start');
   log(await page.evaluate(() => { const p = document.querySelectorAll('.pg')[1]; return !!(p && p.querySelector('.cell[data-f="p3"]') && p.querySelector('.cell[data-f="stamina"]')); }), 'E: with sensors, screen 2 shows power, heart rate and stamina');
   await page.evaluate(arr => { arr.forEach((f, i) => { window.__t = f.t; window.__cpNow = () => f.t; window.__bt.tick(1); window.__feed(f); window.CP.ride.tick(); }); }, fx.slice(1));
-  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150);
+  await page.evaluate(() => { CP.ride.page(1); }); await page.waitForTimeout(150);
   log((await cellVal(page, 'p3')) === '200' && (await cellVal(page, 'hr')) === '140' && (await cellVal(page, 'np')) === '200', 'E: power, heart rate and NP on screen 2');
   const z = await cellVal(page, 'hrZone'); log(z === '3.6', 'E: heart-rate zone 3.6 (140 of 185) (' + z + ')');
   const sta = await cellVal(page, 'stamina'); log(+sta > 80 && +sta < 100, 'E: stamina shown (' + sta + '%)');
@@ -211,9 +211,9 @@ for (const [name, w, h] of VIEWS) {
   await layout(page, 'F ' + name + ' idle');
   await tap(page, '#rStart', 'Start'); await page.evaluate(() => { window.__bt.pwr = 1888; window.__bt.hr = 199; window.__bt.cad = 133; }); await ride(page, 40);
   await all3(page, 'F ' + name + ' workout page'); await page.screenshot({ path: SHOTS + '/sn-f-' + name + '-wk.png' });
-  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150); await all3(page, 'F ' + name + ' trainer page');
+  await page.evaluate(() => { CP.ride.page(1); }); await page.waitForTimeout(150); await all3(page, 'F ' + name + ' trainer page');
   if (name === 'std-portrait' || name === 'std-landscape') await page.screenshot({ path: SHOTS + '/sn-f-' + name + '-tr.png' });
-  await page.evaluate(() => { document.querySelector('#rPages').scrollLeft = 2 * document.querySelector('#rPages').clientWidth; }); await page.waitForTimeout(150); await layout(page, 'F ' + name + ' power page');
+  await page.evaluate(() => { CP.ride.page(2); }); await page.waitForTimeout(150); await layout(page, 'F ' + name + ' power page');
   await tap(page, '#cS'); await tap(page, '#sDis'); await tap(page, '#dYes'); await page.waitForTimeout(150);
   await settings(page); await layout(page, 'F ' + name + ' settings'); await tap(page, '#trWk'); await page.waitForSelector('.sug'); await layout(page, 'F ' + name + ' workouts sheet'); await tap(page, '#wbNew'); await all3(page, 'F ' + name + ' builder');
   log(errs.length === 0, 'F ' + name + ': no page errors', errs.join(' | '));

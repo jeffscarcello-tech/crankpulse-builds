@@ -128,7 +128,7 @@ console.log('\n=== C. ride the route ===');
   /* ClimbPro on the climb */
   const rest = fixes.slice(230).map((f, i) => Object.assign({}, f, { t: back[back.length - 1].t + (i + 1) * 1000 }));
   await feed(page, rest.slice(0, 100));
-  await page.evaluate(() => { const p = document.querySelector('#rPages'), i = [...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#clP')); p.scrollLeft = i * p.clientWidth; }); await page.waitForTimeout(150);
+  await page.evaluate(() => { CP.ride.page([...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#clP'))); }); await page.waitForTimeout(150);
   const ct = await text(page, '#clT'); log(/Climb 1 of 1/.test(ct) && (await text(page, '#clAl')).includes('to the top'), 'C: ClimbPro: on Climb 1 of 1 with the distance to the top (' + await text(page, '#clA') + ' km, ' + await text(page, '#clB') + ' m to climb)', ct);
   log(await page.$$eval('#clSvg polygon', a => a.length) > 10 && !!(await page.$('#clSvg .pfat')), 'C: the climb profile shows where you are');
   await views(page, 'C ClimbPro'); await themes(page, 'C ClimbPro');
@@ -139,7 +139,7 @@ console.log('\n=== C. ride the route ===');
   await tap(page, '#mClose', 'More Close');
   await tap(page, '#rMore', 'More'); await tap(page, '#mBack', 'Back to start');
   log((await said(page)).includes('Back to start') && await page.evaluate(() => CP.guide.state().r.name === 'Back to start' && CP.guide.state().r.src === 'back'), 'C: Back to start follows the way you came');
-  await page.evaluate(() => { const p = document.querySelector('#rPages'); p.scrollLeft = 0; }); await page.waitForTimeout(100);
+  await page.evaluate(() => { CP.ride.page(0); }); await page.waitForTimeout(100);
   log((await text(page, '#nvName')) === 'Back to start', 'C: the turn page shows Back to start');
   await tap(page, '#rMore', 'More'); await tap(page, '#mStop', 'Stop following'); await tap(page, '#msNo', 'Stop Keep'); await tap(page, '#mStop', 'Stop following'); await tap(page, '#msYes', 'Stop Yes');
   log(!(await page.$('#nvTop')) && await page.evaluate(() => !CP.guide.on()), 'C: stopped: the turn page goes away, the ride goes on');
@@ -243,7 +243,7 @@ console.log('\n=== F. group ride ===');
   for (const [ph, f] of [[J, fj], [S, fs_], [P, fpp]]) { await feed(ph.page, [f[0]]); await tap(ph.page, '#rStart', 'Start'); await feed(ph.page, f.slice(1, 40)); }
   for (const ph of [J, S, P]) await ph.page.evaluate(() => CP.live.pump(0)); await J.page.waitForTimeout(500); await J.page.evaluate(() => CP.live.pump(0)); await J.page.waitForTimeout(500);
   /* the map page on Jeff's phone */
-  await J.page.evaluate(() => { const p = document.querySelector('#rPages'), i = [...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#rMap')); p.scrollLeft = i * p.clientWidth; }); await J.page.waitForTimeout(300);
+  await J.page.evaluate(() => { CP.ride.page([...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#rMap'))); }); await J.page.waitForTimeout(300);
   await J.page.evaluate(() => CP.live.pump(0)); await J.page.waitForTimeout(500);
   const mates = await J.page.$$eval('.cpm.mmate span', a => a.map(x => x.textContent).sort().join(','));
   log(mates === 'Pat,Sam', 'F: Jeff sees Sam and Pat on his map: ' + mates);

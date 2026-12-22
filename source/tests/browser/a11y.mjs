@@ -46,7 +46,7 @@ await page.evaluate(async () => { const P = Array.from({ length: 30 }, (_, i) =>
 await page.evaluate(() => { CP.routes.state().open = null; CP.app.go('settings'); }); await page.waitForTimeout(200);
 await go('ride'); const fx = SCENES.road().fixes.slice(0, 100); await page.evaluate(f => { window.__feed(f); }, fx[0]); await page.tap('#rStart'); await page.waitForTimeout(300);
 await page.evaluate(arr => arr.forEach(f => { window.__cpNow = () => f.t; window.__feed(f); CP.ride.tick(); }), fx.slice(1)); await audit('riding');
-await page.evaluate(() => { const m = document.querySelector('#rMap'); if (m) { const p = document.querySelector('#rPages'); p.scrollLeft = m.closest('.pg').offsetLeft; } }); await page.waitForTimeout(400); await audit('riding map');
+await page.evaluate(() => { const m = document.querySelector('#rMap'); if (m) CP.ride.page(+m.closest('.pg').dataset.i); }); await page.waitForTimeout(400); await audit('riding map');
 const keys = Object.keys(found); keys.forEach(k => console.log(k + '   [' + [...found[k]].slice(0, 6).join(', ') + (found[k].size > 6 ? ' +' + (found[k].size - 6) : '') + ']'));
 console.log('\n' + keys.length + ' problems');
 await browser.close(); await site.close(); process.exit(keys.length ? 1 : 0);

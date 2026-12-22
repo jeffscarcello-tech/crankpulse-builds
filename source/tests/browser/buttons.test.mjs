@@ -70,7 +70,7 @@ await tap(page, '#sxNo', 'Emergency Close'); log(!(await sheet(page)), 'Close cl
 /* the map: drag it, then Centre on me */
 const fx = SCENES.road().fixes.slice(0, 120), base = Date.now() - 3600000, t0 = fx[0].t;
 await page.evaluate(arr => { arr.forEach(f => { window.__cpNow = () => f.t; window.__feed(f); window.CP.ride.tick(); }); }, fx.map(f => Object.assign({}, f, { t: base + (f.t - t0) })));
-const onMap = await page.evaluate(() => { const m = document.querySelector('#rMap'); if (!m) return false; const pg = m.closest('.pg'), pgs = document.querySelector('#rPages'); pgs.scrollLeft = pg.offsetLeft; pgs.dispatchEvent(new Event('scroll')); return true; });
+const onMap = await page.evaluate(() => { const m = document.querySelector('#rMap'); if (!m) return false; CP.ride.page(+m.closest('.pg').dataset.i); return true; });
 await page.waitForTimeout(600);
 if (onMap) {
   const b = await page.$eval('#rMap', e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });

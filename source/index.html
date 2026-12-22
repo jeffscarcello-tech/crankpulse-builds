@@ -88,10 +88,9 @@ textarea.field{min-height:84px;resize:vertical}
 .rstat{flex:1;text-align:center;font-weight:900;font-size:13px;letter-spacing:.08em;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
 .rstat.recording{color:var(--ok)}.rstat.paused,.rstat.autopaused{color:var(--bad)}
 .rclk{font-weight:800;font-variant-numeric:tabular-nums}
-.pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-y}
-.pages.drag{scroll-snap-type:none;scroll-behavior:auto}
-.pages::-webkit-scrollbar{display:none}
-.pg{isolation:isolate;flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;position:relative;padding:0 2px}
+.pages{flex:1;min-height:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+.trk{display:flex;width:100%;height:100%;will-change:transform}
+.pg{isolation:isolate;flex:0 0 100%;min-width:0;height:100%;position:relative;padding:0 2px}
 .grid{height:100%;display:grid;gap:6px;grid-template-columns:repeat(var(--c),minmax(0,1fr));grid-template-rows:repeat(var(--r),minmax(0,1fr))}
 .g1{--c:1;--r:1}.g2{--c:1;--r:2}.g3{--c:1;--r:3}.g4{--c:2;--r:2}.g6{--c:2;--r:3}.g8{--c:2;--r:4}.g10{--c:2;--r:5}
 @media (orientation:landscape) and (max-height:520px){.g2{--c:2;--r:1}.g3{--c:3;--r:1}.g4{--c:4;--r:1}.g6{--c:3;--r:2}.g8{--c:4;--r:2}.g10{--c:5;--r:2}.ctl .btn{min-height:44px}.rtop{min-height:26px;padding-bottom:2px}}

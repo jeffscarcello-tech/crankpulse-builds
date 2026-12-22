@@ -82,6 +82,7 @@ async function layout(page, label) {
       document.querySelectorAll('body *').forEach(e => {
         const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || e.closest('[hidden]')) return; const b = e.getBoundingClientRect(); if (!b.width || !b.height) return;
         if (e.closest('.leaflet-container') && !e.classList.contains('leaflet-container')) return;
+        if (e.classList.contains('trk')) return;   // the strip of ride pages: wider than the screen on purpose
         if (e.closest('#toast') && getComputedStyle(document.querySelector('#toast')).display === 'none') return;
         const pg = e.closest('.pg'); if (pg) { const pb = pg.getBoundingClientRect(); if (Math.min(pb.right, vw) - Math.max(pb.left, 0) < pb.width / 2) return; }
         const inSheet = !!e.closest('#sheet');

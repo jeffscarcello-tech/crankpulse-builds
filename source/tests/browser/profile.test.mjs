@@ -288,7 +288,7 @@ var D_TEAM;
   const fj = fixes, fs_ = fixes.map(f => Object.assign({}, f, { lon: f.lon + 0.00003 }));
   for (const [ph, f] of [[J, fj], [S, fs_]]) { await feed(ph.page, [f[0]]); await tap(ph.page, '#rStart'); await feed(ph.page, f.slice(1, 40)); }
   for (const ph of [J, S]) await ph.page.evaluate(() => CP.live.pump(0)); await S.page.waitForTimeout(500);
-  await S.page.evaluate(() => { const p = document.querySelector('#rPages'), i = [...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#rMap')); p.scrollLeft = i * p.clientWidth; }); await S.page.waitForTimeout(300);
+  await S.page.evaluate(() => { CP.ride.page([...document.querySelectorAll('.pg')].findIndex(x => x.querySelector('#rMap'))); }); await S.page.waitForTimeout(300);
   await S.page.evaluate(() => CP.live.pump(0)); await S.page.waitForTimeout(500);
   log(await S.page.$('.cpm.mmate i.fc svg') !== null, "E: Sam's map shows Jeff with his face");
   await all3(S.page, 'E group map with face'); await S.page.screenshot({ path: SHOTS + '/pf-e-map.png' });

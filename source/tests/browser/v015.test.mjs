@@ -43,7 +43,7 @@ console.log('\n=== B. battery: the ride map draws only while it shows ===');
   await page.waitForFunction(() => window.CP && document.querySelector('#rMap .leaflet-container, #rMap canvas'), null, { timeout: 15000 }).catch(() => {});
   const feed = n => page.evaluate(n => { const t0 = window.__cpNow(); for (let i = 1; i <= n; i++) { const t = t0 + i * 1000; window.__cpNow = () => t; window.__x = (window.__x || 0) + 6; window.__feed({ t, lat: 49.9, lon: -97.2 + window.__x / 71700, alt: 240, acc: 5, spd: 6 }); if (i % 2 === 0) CP.ride.tick(); } }, n);
   const pathLen = () => page.evaluate(() => { const p = document.querySelector('#rMap path.leaflet-interactive'); return p ? (p.getAttribute('d') || '').split(/[ML]/).length - 1 : -1; });
-  await page.evaluate(() => { const m = document.querySelector('#rMap'); window.__mapPg = [...document.querySelector('#rPages').children].indexOf(m.closest('.pg')); });
+  await page.evaluate(() => { const m = document.querySelector('#rMap'); window.__mapPg = [...document.querySelectorAll('.pg')].indexOf(m.closest('.pg')); });
   const mapPg = await page.evaluate(() => window.__mapPg);
   log(mapPg > 0, 'B: the map is on its own ride screen (' + mapPg + ')');
   /* count what the ride screen asks the map to draw */
@@ -54,18 +54,18 @@ console.log('\n=== B. battery: the ride map draws only while it shows ===');
   await feed(120); const d0 = await D();
   log(d0.add === 0 && d0.set === 0 && d0.pos === 0, 'B: while the numbers show, the map is not redrawn on each GPS fix (' + JSON.stringify(d0) + ')');
   log(d0.el === 0, 'B: nor the climb chart (' + d0.el + ')');
-  await page.evaluate(pg => { const p = document.querySelector('#rPages'); p.scrollLeft = pg * p.clientWidth; p.dispatchEvent(new Event('scroll')); }, mapPg); await page.waitForTimeout(300);
+  await page.evaluate(pg => { CP.ride.page(pg); }, mapPg); await page.waitForTimeout(300);
   const d1 = await D(); const pts = await page.evaluate(() => CP.ride.state().rec.points.length);
   log(d1.set === 1 && d1.n === pts && d1.pos === 1, 'B: swiping to the map draws the whole track once, then where you are (' + JSON.stringify(d1) + ', ' + pts + ' points)');
   await page.evaluate(() => CP.ride.alert('Car behind', 1)); await page.waitForTimeout(150);
   log(await page.evaluate(() => { const e = document.querySelector('#rAlert'), b = e.getBoundingClientRect(); return [0.1, 0.5, 0.9].every(k => { const h = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height * k)[0]; return h === e; }); }), 'B: an alert shows in front of the map');
   await feed(10); const d2 = await D();
   log(d2.add >= 8 && d2.set === 1 && d2.pos >= 10, 'B: on the map screen each new point is added (' + JSON.stringify(d2) + ')');
-  await page.evaluate(() => { const p = document.querySelector('#rPages'); p.scrollLeft = 0; p.dispatchEvent(new Event('scroll')); }); await page.waitForTimeout(300);
+  await page.evaluate(() => { CP.ride.page(0); }); await page.waitForTimeout(300);
   await feed(60); const d3 = await D();
   log(d3.add === d2.add && d3.pos === d2.pos, 'B: back on the numbers, the map is left alone again');
-  const elPg = await page.evaluate(() => { const e = document.querySelector('.elc'); return e ? [...document.querySelector('#rPages').children].indexOf(e.closest('.pg')) : -1; });
-  if (elPg >= 0) { await page.evaluate(pg => { const p = document.querySelector('#rPages'); p.scrollLeft = pg * p.clientWidth; p.dispatchEvent(new Event('scroll')); }, elPg); await page.waitForTimeout(200); await feed(4); const d4 = await D(); log(d4.el >= 1, 'B: swiping to the climb chart draws it straight away (' + d4.el + ')'); }
+  const elPg = await page.evaluate(() => { const e = document.querySelector('.elc'); return e ? [...document.querySelectorAll('.pg')].indexOf(e.closest('.pg')) : -1; });
+  if (elPg >= 0) { await page.evaluate(pg => { CP.ride.page(pg); }, elPg); await page.waitForTimeout(200); await feed(4); const d4 = await D(); log(d4.el >= 1, 'B: swiping to the climb chart draws it straight away (' + d4.el + ')'); }
   else log(false, 'B: the climb chart screen is there');
   /* the climb chart: only drawn while its screen shows */
   log(errs.length === 0, 'B: no page errors', errs.join(' | '));

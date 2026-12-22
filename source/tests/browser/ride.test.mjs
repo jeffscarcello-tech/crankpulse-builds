@@ -23,7 +23,7 @@ function truthA(scene, pauseAt, resumeAt) { const r = new CP.Recorder({}), f = s
 const feedAll = (page, arr, every = 60) => page.evaluate(([a, e]) => window.__feedAll(a, e), [arr, every]);
 const text = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent : null; }, sel);
 const cellVal = (page, f) => page.evaluate(id => { const e = document.querySelector('.pg .cell[data-f="' + id + '"] .vl span'); return e ? e.textContent : null; }, f);
-async function goPage(page, i) { await tap(page, '#rDots button[data-i="' + i + '"]', 'page dot'); await page.waitForFunction(k => document.querySelector('#rDots button[data-i="' + k + '"]').getAttribute('aria-current') === 'true', i, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(250); }
+async function goPage(page, i) { await tap(page, '#rDots button[data-i="' + i + '"]', 'page dot'); await page.waitForFunction(k => document.querySelector('#rDots button[data-i="' + k + '"]').getAttribute('aria-current') === 'true', i, { timeout: 4000 }).catch(() => {}); await page.waitForFunction(() => !CP.ride.state().swiping, null, { timeout: 2000 }).catch(() => {}); await page.waitForTimeout(100); }
 
 async function layout(page, label) {
   const r = await page.evaluate(() => {
@@ -31,6 +31,7 @@ async function layout(page, label) {
     document.querySelectorAll('body *').forEach(e => {
       const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || e.closest('[hidden]')) return; const b = e.getBoundingClientRect(); if (!b.width || !b.height) return;
       if (e.closest('.leaflet-container') && !e.classList.contains('leaflet-container')) return;
+      if (e.classList.contains('trk')) return;   // the strip of ride pages: wider than the screen on purpose
       if (e.closest('#toast') && getComputedStyle(document.querySelector('#toast')).display === 'none') return;
       const pg = e.closest('.pg'); if (pg) { const pb = pg.getBoundingClientRect(); if (Math.min(pb.right, vw) - Math.max(pb.left, 0) < pb.width / 2) return; }
       const inSheet = !!e.closest('#sheet');
