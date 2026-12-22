@@ -72,7 +72,7 @@
   }
   function sessions(goal, p, rides, now, prevP, loose) {
     const w = p.now, kind = goal.kind === 'event' ? 'event' : goal.kind, keys = KEY[kind] || KEY.event, out = [];
-    const L = rides.filter(r => r.startT >= w.start && r.startT < addDays(w.start, 7));
+    const L = rides.filter(r => r.startT >= w.start && r.startT < addDays(w.start, 7)).map(r => (r.workoutPart ? Object.assign({}, r, { workout: null, workoutTest: null }) : r));   // a workout stopped early is just a ride
     /* last week, as the plan was then (only when the goal was set before last week ended) */
     /* looking back, any workout counts as a key workout done (that week may have been stepped back itself) */
     const missed = prevP ? sessions(goal, prevP, rides, prevP.now.start, null, true).list.filter(s => s.key && !s.done).length : 0;
@@ -178,8 +178,8 @@
     { id: 'steady', name: 'Steady', how: 'Weeks in a row with 3 or more rides', icon: '📅', tiers: [2, 4, 8, 12, 26, 52], u: 'weeks', v: L => weekRuns(L, 3) },
     { id: 'week', name: 'Big week', how: 'Most distance in one week', icon: '📈', tiers: [50, 100, 200, 300, 500, 800], u: 'km', v: bigWeek },
     { id: 'wkg', name: 'Power', how: 'Best 20-minute power for your weight', icon: '⚡', tiers: [2, 2.5, 3, 3.5, 4, 4.5], u: 'W/kg', d: 1, v: best20wkg },
-    { id: 'work', name: 'Workouts', how: 'Workouts finished', icon: '🎯', tiers: [1, 5, 10, 25, 50, 100], u: '', v: L => L.filter(r => r.workout).length },
-    { id: 'tests', name: 'Tested', how: 'FTP tests done', icon: '🧪', tiers: [1, 3, 6, 10, 15, 20], u: '', v: L => L.filter(r => r.workoutTest).length },
+    { id: 'work', name: 'Workouts', how: 'Workouts finished', icon: '🎯', tiers: [1, 5, 10, 25, 50, 100], u: '', v: L => L.filter(r => r.workout && !r.workoutPart).length },
+    { id: 'tests', name: 'Tested', how: 'FTP tests done', icon: '🧪', tiers: [1, 3, 6, 10, 15, 20], u: '', v: L => L.filter(r => r.workoutTest && !r.workoutPart).length },
     { id: 'indoor', name: 'Trainer', how: 'Hours on the indoor trainer', icon: '🏠', tiers: [1, 5, 10, 25, 50, 100], u: 'h', v: L => L.filter(r => r.indoor).reduce((a, r) => a + (r.timer || 0), 0) / 3600000 },
     { id: 'dawn', name: 'Early bird', how: 'Rides started before 7 am', icon: '🌅', tiers: [1, 5, 10, 25, 50, 100], u: '', v: L => L.filter(r => hour(r.startT) < 7 && hour(r.startT) >= 3).length }
   ];

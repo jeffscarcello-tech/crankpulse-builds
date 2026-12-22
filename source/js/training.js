@@ -49,6 +49,13 @@
   /* a ramp test ends when you stop: skip to the cool-down */
   Player.prototype.endTest = function (sec) { const a = this.at(sec); if (a.done) return; const c = this.steps.findIndex((s, k) => k > a.i && s.kind === 'cool'); if (c < 0) { this.done = true; return; } this.skip += (this.ends[c] - this.steps[c].dur) - (sec + this.skip); };
 
+  /* did this ride finish its workout? Most of it ridden (80%); a test counts when there is power to read a result from */
+  function finished(w, ride) {
+    if (!w) return false; const s = (ride && ride.sum) || {};
+    if (w.test) return !!(s.best && (s.best[60] || s.best[1200]));
+    return (ride.timer || 0) / 1000 >= total(w) * 0.8;
+  }
+
   /* ---------- FTP from a ride ---------- */
   function ftpFrom(ride, test) {
     const s = ride.sum || {}, b = s.best || {};
@@ -86,5 +93,5 @@
     return { w: by(id), why, load: L };
   }
 
-  CP.train = { PZ, HZ, pZone, hZone, powerZones, hrZones, LIB, flat, total, plannedTss, Player, ftpFrom, pmc, rideLoad, suggest };
+  CP.train = { finished, PZ, HZ, pZone, hZone, powerZones, hrZones, LIB, flat, total, plannedTss, Player, ftpFrom, pmc, rideLoad, suggest };
 })(typeof window !== 'undefined' ? window : globalThis);

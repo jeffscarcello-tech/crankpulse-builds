@@ -10,7 +10,7 @@ const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { me
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
 await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c10'); assert.match(h.j.updater.r, /installed/); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c11'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
   const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
@@ -124,7 +124,9 @@ await t('XP and level come from the rider\'s own rides only', async () => {
   await put(A, 'a1', { startT: now - 3600000, dist: 40000, asc: 300, timer: 5400000, workout: 'Sweet spot' });
   await put(A, 'a2', { startT: now - 86400000, dist: 20000, asc: 100, timer: 3600000, workoutTest: 'ramp', workout: 'Ramp test' });
   await put(A, 'a3', { startT: now - 2 * 86400000, dist: 99000, who: 'rKid', timer: 9000000 });
-  const x = (await call('/api/me/xp', { headers: A })).j; assert.equal(x.xp, 20 + 60 + 40 + 40 + 50, 'xp ' + x.xp); assert.equal(x.level, 2); assert.equal(x.next, 300); });
+  const x = (await call('/api/me/xp', { headers: A })).j; assert.equal(x.xp, 20 + 60 + 40 + 40 + 50, 'xp ' + x.xp); assert.equal(x.level, 2); assert.equal(x.next, 300);
+  await put(A, 'a2', { startT: now - 86400000, dist: 20000, asc: 100, timer: 3600000, workoutTest: 'ramp', workout: 'Ramp test', workoutPart: true }); const y = (await call('/api/me/xp', { headers: A })).j; assert.equal(y.xp, x.xp - 70, 'a workout stopped early earns the ride only');
+  await put(A, 'a2', { startT: now - 86400000, dist: 20000, asc: 100, timer: 3600000, workoutTest: 'ramp', workout: 'Ramp test' }); });
 await t('leaderboard: totals per member in the window, own rides only, streak in the asker\'s time zone', async () => {
   const { A, B } = globalThis.__H, T = globalThis.__T, now = Date.now();
   await put(B, 'b1', { startT: now - 2 * 3600000, dist: 55000, asc: 50, timer: 7200000 });
@@ -341,16 +343,16 @@ await t('road routes: key stays on the server; points, round trip, many points i
   const H = { Authorization: 'Bearer ' + await signIn('route@example.com', '6.9.7.1') };
   assert.equal((await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1], [49.91, -97.1]] }) })).j.error, 'no_routing');
   site.env.ORS_KEY = 'secret-ors';
-  const seen = [], real = globalThis.fetch; let mode = 'ok';
+  const seen = [], real = globalThis.fetch; let mode = 'ok', loopD = l => l, busyAfter = 0;
   globalThis.fetch = async (u, o) => {
     if (!String(u).startsWith('https://api.heigit.org/openrouteservice/')) return real(u, o);
-    const q = JSON.parse(o.body); seen.push({ u: String(u), q, key: o.headers.Authorization });
+    const q = JSON.parse(o.body); if (busyAfter && seen.length >= busyAfter) return new Response('{}', { status: 429 }); seen.push({ u: String(u), q, key: o.headers.Authorization });
     if (mode === 'noroad') return new Response(JSON.stringify({ error: { code: 2010, message: 'Could not find routable point' } }), { status: 404 });
     if (mode === 'busy') return new Response('{}', { status: 429 });
     const C = q.coordinates, coords = []; C.forEach((c, i) => { if (i) for (let k = 1; k <= 3; k++) coords.push([C[i - 1][0] + (c[0] - C[i - 1][0]) * k / 3, C[i - 1][1] + (c[1] - C[i - 1][1]) * k / 3, 230 + k]); else coords.push([c[0], c[1], 230]); });
     if (q.options) { coords.push([C[0][0] + 0.01, C[0][1], 231], [C[0][0] + 0.01, C[0][1] + 0.01, 240], [C[0][0], C[0][1], 230]); }
     const segs = (q.options ? [0] : C.slice(1)).map((_, si) => ({ steps: [{ type: 11, name: 'Main St', way_points: [si * 3, si * 3] }, { type: 1, name: 'Oak Ave', way_points: [si * 3 + 1, si * 3 + 1] }, { type: 7, exit_number: 2, name: '-', way_points: [si * 3 + 2, si * 3 + 2] }, { type: 10, name: '-', way_points: [si * 3 + 3, si * 3 + 3] }] }));
-    return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: 1234.5 }, segments: segs } }] }), { status: 200 });
+    return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: q.options && q.options.round_trip ? loopD(q.options.round_trip.length, q.options.round_trip.seed) : 1234.5 }, segments: segs } }] }), { status: 200 });
   };
   try {
     assert.equal((await call('/api/route', { method: 'POST', body: '{}' })).s, 401, 'only for signed-in riders');
@@ -363,6 +365,12 @@ await t('road routes: key stays on the server; points, round trip, many points i
     assert.deepEqual(r.j.wp, [3], 'the tapped point in the middle');
     const rt = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1]], round: { m: 25000, seed: 3 }, profile: 'mtb' }) });
     assert.equal(rt.s, 200); const q = seen[seen.length - 1]; assert.match(q.u, /cycling-mountain/); assert.deepEqual(q.q.options.round_trip, { length: 25000, points: 4, seed: 3 });
+    /* loops come out about as long as asked, though the road service overshoots (c11) */
+    const loop = async (m, seed) => { seen.length = 0; const x = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1]], round: { m, seed } }) }); return x; };
+    loopD = l => l * 1.9; let L = await loop(10000, 7); assert.ok(Math.abs(L.j.dist - 10000) <= 700, 'twice too long is corrected: ' + L.j.dist); assert.equal(seen.length, 2); assert.equal(L.j.seed, 7);
+    loopD = (l, sd) => sd === 7 ? 19000 : l * 1.3; L = await loop(10000, 7); assert.ok(Math.abs(L.j.dist - 10000) <= 700, 'a shape that stays too long is swapped: ' + L.j.dist); assert.equal(L.j.seed, 144, 'and says which one it used');
+    let k = 0; const ds = [18000, 13000, 16000, 12500, 17000, 15000, 14000, 19000]; loopD = () => ds[k++]; L = await loop(10000, 7); assert.equal(L.j.dist, 12500, 'nothing fits: the closest one'); assert.equal(seen.length, 8, 'never more than 8 asks');
+    loopD = () => 14000; busyAfter = 2; L = await loop(10000, 7); assert.equal(L.s, 200, 'busy part way: the best so far'); assert.equal(L.j.dist, 14000); busyAfter = 0; loopD = l => l;
     const many = Array.from({ length: 60 }, (_, i) => [49.9 + i * 0.001, -97.1]); seen.length = 0;
     const mr = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: many }) }); assert.equal(mr.s, 200); assert.equal(seen.length, 2, 'two calls of at most 50 points'); assert.ok(seen.every(x => x.q.coordinates.length <= 50)); assert.equal(mr.j.pts.length, 1 + 59 * 3, 'joined without a repeated point');
     assert.equal((await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: Array.from({ length: 61 }, () => [49.9, -97.1]) }) })).j.error, 'bad_points');
@@ -594,7 +602,7 @@ await t('easy routes (c8): recommended, flat and no steps asked; surface and way
     if (!String(u).startsWith('https://api.heigit.org/openrouteservice/')) return real(u, o);
     const q = JSON.parse(o.body); seen.push({ u: String(u), q });
     const C = q.coordinates, coords = C.map((c, i) => [c[0], c[1], 230 + i]); if (C.length === 1) coords.push([C[0][0] + 0.01, C[0][1], 231], [C[0][0], C[0][1], 230]);
-    return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: 1000 }, segments: [{ steps: [] }],
+    return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: C.length === 1 ? q.options.round_trip.length / 0.85 : 1000 }, segments: [{ steps: [] }],
       extras: { surface: { values: [], summary: [{ value: 3, distance: 700, amount: 70 }, { value: 10, distance: 300, amount: 30 }] }, waytypes: { values: [], summary: [{ value: 6, distance: 600, amount: 60 }, { value: 3, distance: 300, amount: 30 }, { value: 1, distance: 100, amount: 10 }] } } } }] }), { status: 200 });
   };
   try {
@@ -606,7 +614,7 @@ await t('easy routes (c8): recommended, flat and no steps asked; surface and way
     const n = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1], [49.91, -97.1]], profile: 'road' }) });
     assert.match(seen[1].u, /cycling-road/); assert.equal(seen[1].q.preference, undefined, 'not easy: as before'); assert.deepEqual(seen[1].q.extra_info, ['surface', 'waytype']); assert.ok(n.j.mix, 'every road route says what it is made of');
     const lp = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: [[49.9, -97.1]], round: { m: 5000, seed: 1 }, easy: true }) });
-    assert.equal(lp.s, 200); assert.deepEqual(seen[2].q.options.round_trip, { length: 5000, points: 4, seed: 1 }, 'an easy loop keeps the loop'); assert.equal(seen[2].q.options.profile_params.weightings.steepness_difficulty, 0);
+    assert.equal(lp.s, 200); assert.deepEqual(seen[2].q.options.round_trip, { length: 4250, points: 3, seed: 1 }, 'an easy loop keeps the loop'); assert.equal(seen[2].q.options.profile_params.weightings.steepness_difficulty, 0);
     const many = Array.from({ length: 60 }, (_, i) => [49.9 + i * 0.001, -97.1]);
     const m = await call('/api/route', { method: 'POST', headers: H, body: JSON.stringify({ pts: many, easy: true }) }); assert.equal(m.j.mix.s[3], 1400, 'two parts add up');
   } finally { globalThis.fetch = real; delete site.env.ORS_KEY; }

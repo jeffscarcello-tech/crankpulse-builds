@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c10';
+const LOADER = 'c11';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -262,7 +262,7 @@ async function profiles(env, uids) {
   const q = uids.map((_, i) => '?' + (i + 1)).join(',');
   const us = (await env.DB.prepare('SELECT id, name FROM users WHERE id IN (' + q + ')').bind(...uids).all()).results || [];
   const cs = (await env.DB.prepare("SELECT uid, json_extract(d, '$.me.c') AS c, json_extract(d, '$.me.look') AS look FROM usettings WHERE uid IN (" + q + ')').bind(...uids).all()).results || [];
-  const xs = (await env.DB.prepare("SELECT uid, COUNT(*) AS n, SUM(json_extract(m, '$.dist')) AS dist, SUM(json_extract(m, '$.asc')) AS asc, SUM(json_extract(m, '$.workout') IS NOT NULL) AS wk, SUM(json_extract(m, '$.workoutTest') IS NOT NULL) AS ft FROM rides WHERE uid IN (" + q + ') AND ' + OWN + ' GROUP BY uid').bind(...uids).all()).results || [];
+  const xs = (await env.DB.prepare("SELECT uid, COUNT(*) AS n, SUM(json_extract(m, '$.dist')) AS dist, SUM(json_extract(m, '$.asc')) AS asc, SUM(json_extract(m, '$.workout') IS NOT NULL AND json_extract(m, '$.workoutPart') IS NULL) AS wk, SUM(json_extract(m, '$.workoutTest') IS NOT NULL AND json_extract(m, '$.workoutPart') IS NULL) AS ft FROM rides WHERE uid IN (" + q + ') AND ' + OWN + ' GROUP BY uid').bind(...uids).all()).results || [];
   const out = {};
   us.forEach(u => { out[u.id] = { uid: u.id, name: u.name || 'Rider', c: null, xp: 0, level: 1 }; });
   cs.forEach(c => { if (!out[c.uid]) return; if (/^#[0-9a-fA-F]{6}$/.test(c.c || '')) out[c.uid].c = c.c; const lk = cleanLook(c.look); if (lk) out[c.uid].look = lk; });
@@ -720,6 +720,7 @@ async function watch(request, env, sub) {
 
 /* ---------- road routes through OpenRouteService (the key stays on the server) ----------
    pts: the tapped points [[lat, lon], ...] (2 to 60), or one point and round: { m, seed } for a loop of about m metres. */
+const LOOP_TRIES = 8, LOOP_OK = 0.07;   // a loop: at most 8 asks of the road service, happy within 7% of the asked length
 const ORS_PROFILE = { road: 'cycling-road', mtb: 'cycling-mountain', bike: 'cycling-regular', ebike: 'cycling-electric' };
 const ORS_TYPE = { 0: 'left', 1: 'right', 2: 'sharpleft', 3: 'sharpright', 4: 'slightleft', 5: 'slightright', 7: 'roundabout', 9: 'uturn', 12: 'slightleft', 13: 'slightright' };
 async function route(request, env) {
@@ -730,7 +731,7 @@ async function route(request, env) {
   const pts = (Array.isArray(b.pts) ? b.pts : []).map(q => [Number(q && q[0]), Number(q && q[1])]).filter(q => isFinite(q[0]) && isFinite(q[1]) && Math.abs(q[0]) <= 90 && Math.abs(q[1]) <= 180);
   const round = b.round && isFinite(+b.round.m) ? { m: Math.max(2000, Math.min(200000, Math.round(+b.round.m))), seed: Math.max(0, Math.min(999, Math.round(+b.round.seed || 0))) } : null;
   if (round ? pts.length !== 1 : pts.length < 2 || pts.length > 60) return json({ error: 'bad_points' }, 400);
-  if (!(await allow(env, 'rt:m:' + u.id, ROUTE_MIN, 60000)) || !(await allow(env, 'rt:d:' + u.id, ROUTE_DAY, 86400000))) return json({ error: 'slow_down' }, 429);
+  if (!(await allow(env, 'rt:m:' + u.id, ROUTE_MIN, 60000)) || !(await allow(env, 'rt:d:' + u.id, ROUTE_DAY, 86400000)) || (round && !(await allow(env, 'rt:l:' + u.id, 10, 60000)))) return json({ error: 'slow_down' }, 429);
   const legs = []; if (round) legs.push(pts); else for (let i = 0; i < pts.length - 1; i += 49) legs.push(pts.slice(i, i + 50));   // at most 50 points a call
   const out = { pts: [], cues: [], wp: [], dist: 0, mix: { s: {}, w: {} } };
   for (const leg of legs) {
@@ -738,9 +739,35 @@ async function route(request, env) {
     q.extra_info = ['surface', 'waytype'];
     if (round) q.options = { round_trip: { length: round.m, points: 4, seed: round.seed } };
     if (easy) { q.preference = 'recommended'; q.options = Object.assign(q.options || {}, { avoid_features: ['steps', 'ferries'], profile_params: { weightings: { steepness_difficulty: 0 } } }); }
-    let r, j; try { r = await fetch('https://api.heigit.org/openrouteservice/v2/directions/' + prof + '/geojson', { method: 'POST', headers: { Authorization: env.ORS_KEY, 'Content-Type': 'application/json', Accept: 'application/geo+json' }, body: JSON.stringify(q) }); j = await r.json().catch(() => null); } catch (e) { return json({ error: 'routing_down' }, 502); }
-    if (!r.ok || !j || !j.features || !j.features[0]) { const code = j && j.error && j.error.code; return json({ error: r.status === 429 ? 'routing_busy' : code === 2010 || code === 2009 || r.status === 404 ? 'no_road' : 'routing_failed' }, r.status === 429 ? 503 : 422); }
-    const f = j.features[0], c = (f.geometry && f.geometry.coordinates) || [], base = out.pts.length ? out.pts.length - 1 : 0;
+    const ask = async () => {
+      let r, j; try { r = await fetch('https://api.heigit.org/openrouteservice/v2/directions/' + prof + '/geojson', { method: 'POST', headers: { Authorization: env.ORS_KEY, 'Content-Type': 'application/json', Accept: 'application/geo+json' }, body: JSON.stringify(q) }); j = await r.json().catch(() => null); } catch (e) { return { bad: ['routing_down', 502] }; }
+      if (r.ok && j && j.features && j.features[0]) return { f: j.features[0] };
+      const code = j && j.error && j.error.code; return { bad: r.status === 429 ? ['routing_busy', 503] : code === 2010 || code === 2009 || r.status === 404 ? ['no_road', 422] : ['routing_failed', 422] };
+    };
+    let got;
+    if (!round) got = await ask();
+    else {
+      /* the road service takes the length as a rough wish (10 km can come back as 20), so measure each loop, correct the
+         ask and try again; a shape that will not come right is swapped for another one. The closest loop wins (c11) */
+      let best = null, len = round.m * 0.85, seed = round.seed, same = 0, n = 0, over = []; const t0 = Date.now(), pn = round.m < 8000 ? 3 : 4;   // short loops: a simpler shape
+      while (n < LOOP_TRIES && (n === 0 || Date.now() - t0 < 9000)) {
+        n++; q.options.round_trip = { length: Math.round(len), points: pn, seed };
+        const g = await ask();
+        if (g.bad) { if (!best) got = g; if (g.bad[0] !== 'routing_failed') break; }
+        else {
+          const d = (g.f.properties && g.f.properties.summary && g.f.properties.summary.distance) || 0, off = Math.abs(d / round.m - 1);
+          if (d > 0 && (!best || off < best.off)) best = { f: g.f, off, seed };
+          if (off <= LOOP_OK) break;
+          if (d > 0) over.push(d / len);
+          if (d > 0) len = Math.max(round.m * 0.3, Math.min(round.m * 1.4, len * round.m / d));
+        }
+        if (g.bad || ++same >= 2) { seed = (seed + 137) % 1000; same = 0; over.sort((a, b) => a - b); len = round.m * Math.max(0.35, Math.min(1.1, 1 / (over[over.length >> 1] || 1.3))); }   // the next shape starts from how far the others were off
+      }
+      if (best) { got = best; out.seed = best.seed; out.tries = n; }
+      else if (!got) got = { bad: ['routing_failed', 422] };
+    }
+    if (got.bad) return json({ error: got.bad[0] }, got.bad[1]);
+    const f = got.f, c = (f.geometry && f.geometry.coordinates) || [], base = out.pts.length ? out.pts.length - 1 : 0;
     c.forEach((p, i) => { if (i || !out.pts.length) out.pts.push([+p[1].toFixed(6), +p[0].toFixed(6), p[2] == null ? null : Math.round(p[2] * 10) / 10]); });
     ((f.properties && f.properties.segments) || []).forEach((sg, si, all) => {
       (sg.steps || []).forEach(st => {

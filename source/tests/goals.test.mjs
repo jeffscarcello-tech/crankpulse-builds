@@ -47,6 +47,8 @@ t('trophies: tiers, progress to the next tier, top tier', () => {
   assert.equal(a.length, 12); assert.equal(by('long').tier, 3); assert.equal(by('long').tierName, 'Gold'); assert.equal(by('long').next, 160); assert.ok(Math.abs(by('long').pct - 1 / 3) < 1e-9);
   assert.equal(by('dist').tier, 1); assert.equal(by('rides').tier, 0); assert.equal(by('rides').pct, 0.4); assert.equal(by('work').tier, 1); assert.equal(by('tests').tier, 1); assert.equal(by('indoor').tier, 1); assert.equal(by('climb').tier, 1);
   const top = G.achieve([ride(1, 400, 900)]).find(x => x.id === 'long'); assert.equal(top.tier, 6); assert.equal(top.tierName, 'Legend'); assert.equal(top.next, null); assert.equal(top.pct, 1); });
+t('a workout stopped early gives no workout or test trophy', () => {
+  const a = G.achieve([ride(1, 10, 20, { workout: 'Ramp FTP test', workoutTest: 'ramp', workoutPart: true })]); assert.equal(a.find(x => x.id === 'work').v, 0); assert.equal(a.find(x => x.id === 'tests').v, 0); assert.equal(a.find(x => x.id === 'dist').v, 10); });
 t('trophies: W/kg from the best 20 minutes and the weight at the time', () => { const a = G.achieve([ride(1, 30, 60, { sum: { best: { 1200: 210 } }, weightKg: 70 })]).find(x => x.id === 'wkg'); assert.equal(a.v, 3); assert.equal(a.tier, 3); });
 t('new trophies: only tiers above what was seen, then marked seen', () => {
   const a = G.achieve([ride(1, 60, 120)]), f = G.fresh(a, {}); assert.equal(f.up.map(x => x.id).sort().join(), 'long,week'); assert.equal(f.seen.long, 2);

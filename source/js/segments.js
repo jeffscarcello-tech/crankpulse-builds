@@ -40,7 +40,7 @@
   }
   /* XP, the same sum the server makes: 10 a ride, 1 a km, 1 per 10 m climbed, 20 a workout, 50 an FTP test;
      each level needs 100 XP more than the one before (level 2 at 100, 3 at 300, 4 at 600 ...) */
-  function xp(rides) { let n = 0, d = 0, a = 0, w = 0, f = 0; (rides || []).forEach(r => { n++; d += r.dist || 0; a += r.asc || 0; if (r.workout) w++; if (r.workoutTest) f++; }); return Math.round(10 * n + d / 1000 + a / 10 + 20 * w + 50 * f); }
+  function xp(rides) { let n = 0, d = 0, a = 0, w = 0, f = 0; (rides || []).forEach(r => { n++; d += r.dist || 0; a += r.asc || 0; if (r.workoutPart) return; if (r.workout) w++; if (r.workoutTest) f++; }); return Math.round(10 * n + d / 1000 + a / 10 + 20 * w + 50 * f); }
   function level(x) { let l = 1; while (50 * l * (l + 1) <= x) l++; return { level: l, from: 50 * l * (l - 1), to: 50 * l * (l + 1), xp: x }; }
   CP.segs = Object.assign(CP.segs || {}, { cut, match, along, xp, level, NEAR });
 })(typeof window !== 'undefined' ? window : globalThis);

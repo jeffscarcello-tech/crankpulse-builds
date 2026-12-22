@@ -1,24 +1,24 @@
 # CrankPulse: status
 
-Last updated: Dec 22 2026 (v0.14 on the test site). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 22 2026 (v0.14.1 on the test site, v0.14 live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222c (v0.14, badges, year in review, family rides, training plan rides)** pushed Dec 22 | **c10** (uploaded Dec 22, read-back matches, 7 settings kept) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222d (v0.14.1, check-up fixes)** pushed Dec 22 | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
 | Live | https://crankpulse.shotpulse.app | **cp-20261222c (v0.14)** pushed Dec 22 after Jeff's yes | **c10** (copied byte-identical from test Dec 22; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261222c, v0.14; goes live only after Jeff's yes; needs loader c10 on live first). `live/`: the live build (cp-20261221l, v0.11; live Dec 22 after Jeff's yes).
+- `test/app.json` + `test/build.txt`: the test build (cp-20261222d, v0.14.1; goes live only after Jeff's yes; put loader c11 on live first). `live/`: the live build (cp-20261222c, v0.14).
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.13.1 for fixes, 0.14 for new features. Loader: c11 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.13.1 for fixes, 0.14 for new features. Loader: c12 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -185,6 +185,17 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 - Fixes found by the tests: the planned ride lost its route when the route was picked (the sheet reopened without it); "me" came back as 1 instead of true; a long ride could raise its own target; the Plan sheet's Day and Time were uneven.
 - Tests: v014.test 126 (badges and unlocks, look locks, cheers, year in review and map, share pictures at 1080×1350 with the outline drawn, check for a kid and an adult, sunset and dark, settings; two phones: send a route, save it, plan with a route, weather at the start, I'm going, calendar file, banner on the day, delete rights; training weeks, step back, ticks); server.test 49 (team routes, planned rides, bikes in the look).
 - Not tested: real iPhone share sheet and calendar opening the .ics, real Open-Meteo answers for 16 days, a real family on several phones.
+
+## v0.14.1 check-up fixes (Dec 22 2026, test site), loader c11
+- **Settings keeps your place** after closing a setting (`render()` in app.js keeps the scroll for the same page).
+- **Round trips are the length you ask for** (loader c11): OpenRouteService treats the length as a rough wish (10 km came back as 10 to 24). The loader now measures each loop, corrects the ask, tries other shapes, up to 8 asks, and keeps the closest (stops within 7%). The route name shows the real length, and the app says so when the closest is more than 15% off. Up to 10 loops a minute a rider. Each ask counts against the free 2,000 a day.
+- **Ride screen swipes rebuilt**: pages move by transform, glide follows the flick, maps wait until the swipe is over.
+- **Battery**: map and climb chart draw only while on screen (work per second no longer grows on long rides).
+- **Alerts show in front of the ride map** (they were hidden behind it: lights, car, area and other ride alerts).
+- **Cloud sync retries by itself** (30 s, 1, 2, 4, then every 5 minutes). Messages move to the top when a pop-up is open.
+- **A workout stopped early** (under 80% of its time, or a test with no power) gives no workout or test trophy, XP or plan tick (`workoutPart` on the ride). Rides saved before this keep theirs.
+- Audit helpers (print numbers, no pass or fail): tests/browser/audit-firstday, audit-speed, audit-year, audit-swipe, audit-morning. Tests: v015.test, more in roads, server, goals and sensors.
+- Not tested: swipe feel on a real iPhone. The phone's own large-text setting has no effect in the app (sizes are fixed).
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.

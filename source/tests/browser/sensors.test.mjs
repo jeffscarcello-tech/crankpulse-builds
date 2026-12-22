@@ -142,6 +142,7 @@ console.log('\n=== C. indoor workout on the smart trainer ===');
   /* screens with power fields fit at every size */
   for (const i of [2, 3, 4]) { await page.evaluate(k => { document.querySelector('#rPages').scrollLeft = k * document.querySelector('#rPages').clientWidth; }, i); await page.waitForTimeout(120); await layout(page, 'C indoor page ' + (i + 1)); }
   /* finish: power numbers saved, FIT has NP and TSS */
+  await ride(page, 2900);   // most of the 56 minutes: a workout only counts as finished from 80%
   await tap(page, '#cS', 'Stop'); await tap(page, '#sSave', 'Save ride'); await page.waitForSelector('#hBack');
   const d = await text(page, '#main'); log(d.includes('Sweet spot 3 x 12') && d.includes('Normalized') && d.includes('TSS') && d.includes('Avg heart rate'), 'C: ride detail shows the workout, power and heart rate');
   await all3(page, 'C ride detail'); await page.screenshot({ path: SHOTS + '/sn-c4-detail.png', fullPage: true });

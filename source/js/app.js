@@ -14,7 +14,7 @@ function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-
 applyTheme();
 
 /* ---------- small helpers ---------- */
-var toastT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||2600)}
+var toastT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.classList.toggle('top',$('#sheet').style.display==='flex');t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||2600)}
 /* shrink big numbers and long names to fit their box instead of wrapping or clipping */
 function fit(el,min){if(!el)return;el.style.fontSize='';var fs=parseFloat(getComputedStyle(el).fontSize),m=min||10;while(el.scrollWidth>el.clientWidth+1&&fs>m){fs-=1;el.style.fontSize=fs+'px'}}
 function api(path,opt){opt=opt||{};var h={'Content-Type':'application/json'};if(st.token)h.Authorization='Bearer '+st.token;
@@ -47,6 +47,9 @@ var view='ride';
 var ICON={hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12,7 12,12 15.5,14"/></svg>',prog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="5,13 9,13 11,8 14,17 16,12 19,12"/></svg>',team:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/></svg>',set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'};
 function render(){
   var app=$('#app');
+  /* keep your place: after closing a pop-up or changing a setting the same page is drawn again, so go back to where you were.
+     A different page (another tab, a ride opened from the list) starts at the top. */
+  var om=$('#main'),keep=om&&render._v===view?{s:om.scrollTop,head:om.textContent.slice(0,60)}:null;
   if(!st.token){CP.ride.unmount();app.innerHTML=signInHtml();bindSignIn();return}
   CP.history.cleanup();
   if(CP.ride.active()){CP.ride.mount(app);return}
@@ -66,6 +69,9 @@ function render(){
   if($('#tHelp'))$('#tHelp').onclick=function(){CP.help.open(view)};
   CP.riders.bindChip();
   [].forEach.call(app.querySelectorAll('.big'),function(e){fit(e)});
+  render._v=view;
+  var nm=$('#main');
+  if(keep&&keep.s&&nm&&nm.textContent.slice(0,60)===keep.head){nm.scrollTop=keep.s;requestAnimationFrame(function(){if(nm.isConnected&&nm.scrollTop<keep.s)nm.scrollTop=keep.s})}
 }
 function signInHtml(){
   return '<div class="main" style="padding-top:calc(var(--sat) + 8px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+

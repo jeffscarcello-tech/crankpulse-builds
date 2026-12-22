@@ -34,7 +34,7 @@ globalThis.fetch = async (u, o) => {
   if (ors.mode === 'busy') return new Response('{}', { status: 429 });
   const C = q.coordinates, coords = [[C[0][0], C[0][1], 240]], steps = [{ type: 11, name: 'Main St', way_points: [0, 0] }];
   if (q.options && q.options.round_trip) {
-    const L = q.options.round_trip.length, d = L / 4 / 111320 / Math.cos(C[0][1] * Math.PI / 180), e = L / 4 / 110540; let i = 0;
+    const L = q.options.round_trip.length * (ors.over || 1), d = L / 4 / 111320 / Math.cos(C[0][1] * Math.PI / 180), e = L / 4 / 110540; let i = 0;
     for (const [dx, dy] of [[d, 0], [d, e], [0, e], [0, 0]]) { for (let k = 1; k <= 10; k++) { const p = coords[coords.length - 1]; coords.push([p[0] + (C[0][0] + dx - p[0]) / (11 - k), p[1] + (C[0][1] + dy - p[1]) / (11 - k), 240 + (++i % 7)]); } steps.push({ type: 0, name: 'Loop Rd ' + i, way_points: [coords.length - 1, coords.length - 1] }); }
   } else for (let i = 1; i < C.length; i++) {
     const a = C[i - 1], b = C[i], corner = [b[0], a[1]];   // east-west first, then north-south: a bend like a street grid
@@ -43,7 +43,7 @@ globalThis.fetch = async (u, o) => {
     for (let k = 1; k <= 6; k++) coords.push([b[0], a[1] + (b[1] - a[1]) * k / 6, 240]);
   }
   steps.push({ type: 10, name: '-', way_points: [coords.length - 1, coords.length - 1] });
-  return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: 1000 }, segments: [{ steps }] } }] }), { status: 200 });
+  return new Response(JSON.stringify({ features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: q.options && q.options.round_trip ? q.options.round_trip.length * (ors.over || 1) : 1000 }, segments: [{ steps }] } }] }), { status: 200 });
 };
 
 const site = await startSite({ env: { ORS_KEY: 'test-key', VAPID_PUBLIC: VPUB, VAPID_PRIVATE: vj.d } }); await installBuild(site.DB, DIST);
@@ -137,13 +137,20 @@ console.log('\n=== B. a loop on roads ===');
   log(/busy/.test(await text(page, '#rtErr')) && !(await page.$eval('#rtLoop', b => b.disabled)), 'B: road map busy: says so, can try again');
   await tap(page, '#rtLoop', 'Make a loop'); await page.waitForSelector('#rvAgain'); await page.waitForTimeout(250);
   const q = ors.calls[ors.calls.length - 1];
-  log(q.options.round_trip.length === 20000 && q.coordinates.length === 1, 'B: asks for a 20 km loop from here');
+  log(Math.abs(q.options.round_trip.length - 20000) < 1400 && q.coordinates.length === 1, 'B: ends up with a loop of about 20 km from here (' + q.options.round_trip.length + ')');
   const m = await text(page, '#main'); log(m.includes('Loop 20') && m.includes('Round trip'), 'B: the loop opens as a route', m.slice(0, 160));
   await views(page, 'B loop preview'); await page.screenshot({ path: SHOTS + '/road-loop.png' });
   const id1 = await page.evaluate(() => CP.routes.state().open), seed1 = q.options.round_trip.seed;
   await tap(page, '#rvAgain', 'Try another loop'); await page.waitForTimeout(500);
   const id2 = await page.evaluate(() => CP.routes.state().open), seed2 = ors.calls[ors.calls.length - 1].options.round_trip.seed;
   log(id2 !== id1 && seed2 !== seed1 && !(await page.evaluate(i => CP.routes.state().list.some(x => x.id === i), id1)), 'B: Try another loop: a different loop replaces it');
+  /* the road service makes loops 80% too long, as the real one does: the rider still gets what they asked for */
+  const len = () => page.evaluate(() => CP.routes.state().list.find(x => x.id === CP.routes.state().open).len / 1000);
+  ors.over = 1.8; const c0 = ors.calls.length; await tap(page, '#rvAgain', 'Try another loop'); await page.waitForTimeout(700); const L1 = await len();
+  log(Math.abs(L1 - 20) < 1.6, 'B: loops 80% too long are corrected: asked 20 km, got ' + L1.toFixed(1) + ' km in ' + (ors.calls.length - c0) + ' tries');
+  ors.over = 6; const c1 = ors.calls.length; await tap(page, '#rvAgain', 'Try another loop'); await page.waitForTimeout(700); const L2 = await len(), tm = await text(page, '#toast');
+  log(L2 > 23 && /closest loop from here is/.test(tm) && ors.calls.length - c1 === 8, 'B: when no loop fits, it says so after 8 tries: ' + tm);
+  log((await text(page, '#main')).includes('Loop ' + L2.toFixed(1)), 'B: the name gives the real length'); ors.over = 1;
   await tap(page, '#rvBack', 'Routes back'); await tap(page, '#rtBack', 'Routes to Ride');
 }
 

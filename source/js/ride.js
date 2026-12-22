@@ -40,7 +40,7 @@
     R.gps = { state: 'ok', acc: c.accuracy };
     if (!R.rec) R.rec = newRec();
     const n = R.rec.points.length; R.rec.fix(f);
-    if (R.map) { R.map.setPos(f.lat, f.lon); if (R.rec.points.length > n) { const q = R.rec.points[R.rec.points.length - 1]; R.map.addPoint(q.lat, q.lon); } }
+    if (R.map) { if (R.rec.points.length > n) R.mapDirty = true; if (!R.swiping && shown('#rMap')) mapCatchUp(); }   // the map is drawn only while it is on screen (saves battery on long rides)
     if (active()) { if (CP.guide) CP.guide.fix(f); if (CP.live) CP.live.fix(f); }
     else if (CP.outside) { const w = document.getElementById('wxIdle'); if (w && !w.firstChild && !w.dataset.ask) { w.dataset.ask = '1'; CP.outside.bindIdle(); } }
     paintGps();
@@ -84,6 +84,7 @@
     return '<div class="grid g' + p.n + '">' + CP.cells(p).map(cellHtml).join('') + '</div>';
   }
   function fitCell(c) {
+    if (R.swiping) { R.fitLater = true; return; }   // measured again once the pages stop moving
     const box = c.el, vl = c.vs.parentNode, w = box.clientWidth - 14, h = box.clientHeight - 38;
     if (w <= 0 || h <= 0) return;
     let fs = Math.max(14, Math.min(h * 0.86, w * 0.9, 150)); vl.style.fontSize = fs + 'px';
@@ -95,28 +96,61 @@
      The browser's own sideways scrolling needed a precise flick, and the map took every drag, so the page follows the finger here:
      a fifth of the screen, or a quick flick of 30 px, is enough. Up-and-down drags and two-finger pinches are left alone. */
   function swipe(pgs) {
-    const W = { id: null, on: false, x: 0, y: 0, t: 0, sl: 0, block: 0 }, pn = () => performance.now();
-    const settle = i => { const w = pgs.clientWidth, n = $$('.pg', pgs).length; pgs.classList.toggle('drag', false); pgs.scrollTo({ left: Math.max(0, Math.min(n - 1, i)) * w, behavior: 'smooth' }); };
+    /* v0.15: the pages move with a transform while the finger is down and while they glide into place (the phone's graphics
+       chip does that alone, so it stays smooth even while the numbers update), and the glide keeps the speed of the flick.
+       The scroll position itself jumps to the new page at once, so everything that reads it (dots, the page number) is right. */
+    const W = { id: null, on: false, x: 0, y: 0, t: 0, sl: 0, block: 0, ox: 0 }, pn = () => performance.now();
+    const pagesOf = () => Array.prototype.slice.call(pgs.querySelectorAll('.pg'));
+    const shift = (px, ms) => pagesOf().forEach(p => { p.style.transition = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.8,.25,1)' : 'none'; p.style.transform = px ? 'translate3d(' + px + 'px,0,0)' : ''; });
+    let raf = 0, want = 0, doneT = 0;
+    const settle = (i, v) => {
+      const w = pgs.clientWidth, n = pagesOf().length; i = Math.max(0, Math.min(n - 1, i));
+      const seen = W.sl - W.ox;                                    // where the pages look to be now
+      pgs.classList.toggle('drag', true); pgs.scrollLeft = i * w;  // jump to the page...
+      const off = i * w - seen;                                    // ...and keep it looking where it was
+      shift(off, 0); void pgs.offsetWidth;
+      const ms = Math.round(Math.max(160, Math.min(380, Math.abs(off) / Math.max(0.9, Math.abs(v || 0)) * 1.6)));
+      shift(0, ms); R.swiping = true; clearTimeout(doneT); W.sl = i * w; W.ox = 0;
+      doneT = setTimeout(() => { shift(0, 0); pgs.classList.toggle('drag', false); R.swiping = false; if (R.fitLater) { R.fitLater = false; fitAll(); } if (shown('#rMap')) mapCatchUp(); if (shown('.elc')) R.lastElev = 0; }, ms + 30);
+    };
     pgs.addEventListener('pointerdown', e => {
-      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) { if (W.on) settle(Math.round(pgs.scrollLeft / pgs.clientWidth)); W.id = null; W.on = false; return; }
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) { if (W.on) settle(Math.round((W.sl - W.ox) / pgs.clientWidth), 0); W.id = null; W.on = false; return; }
       if (R.map && R.map.dragging() && e.target.closest('#rMap')) return;
-      Object.assign(W, { id: e.pointerId, on: false, x: e.clientX, y: e.clientY, t: pn(), sl: pgs.scrollLeft, hx: [[pn(), e.clientX]] });
+      Object.assign(W, { id: e.pointerId, on: false, x: e.clientX, y: e.clientY, t: pn(), sl: pgs.scrollLeft, ox: 0, hx: [[pn(), e.clientX]] });
     });
     pgs.addEventListener('pointermove', e => {
       if (e.pointerId !== W.id) return; const dx = e.clientX - W.x, dy = e.clientY - W.y;
-      if (!W.on) { if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) { W.id = null; return; } if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return; W.on = true; pgs.classList.toggle('drag', true); try { pgs.setPointerCapture(e.pointerId); } catch (x) {} }
-      pgs.scrollLeft = W.sl - dx; W.hx.push([pn(), e.clientX]); while (W.hx.length > 2 && pn() - W.hx[0][0] > 120) W.hx.shift();
+      if (!W.on) {
+        if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) { W.id = null; return; } if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        W.on = true; W.x = e.clientX - (dx > 0 ? 4 : -4); R.swiping = true; clearTimeout(doneT); pgs.classList.toggle('drag', true); try { pgs.setPointerCapture(e.pointerId); } catch (x) {}
+      }
+      const n = pagesOf().length, w = pgs.clientWidth; let d = e.clientX - W.x;
+      const lo = W.sl - (n - 1) * w, hi = W.sl; if (d > hi) d = hi + (d - hi) / 3; if (d < lo) d = lo + (d - lo) / 3;   // a gentle stretch past the first and last screens
+      W.ox = d; want = d; W.hx.push([pn(), e.clientX]); while (W.hx.length > 2 && pn() - W.hx[0][0] > 120) W.hx.shift();
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (W.on) shift(want, 0); });   // once a frame, however often the finger reports
     });
     const end = (e, cancel) => {
       if (e.pointerId !== W.id) return; W.id = null; if (!W.on) return; W.on = false; W.block = pn(); R.touchT = now();
-      const w = pgs.clientWidth, dx = e.clientX - W.x, h0 = W.hx[0], v = (e.clientX - h0[1]) / Math.max(16, pn() - h0[0]); let i = Math.round(W.sl / w);
-      if (cancel) i = Math.round(pgs.scrollLeft / w); else if (dx < -w * 0.2 || (dx < -30 && v < -0.3)) i++; else if (dx > w * 0.2 || (dx > 30 && v > 0.3)) i--;
-      settle(i);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      const w = pgs.clientWidth, dx = W.ox, h0 = W.hx[0], v = (e.clientX - h0[1]) / Math.max(16, pn() - h0[0]); let i = Math.round(W.sl / w);
+      if (cancel) i = Math.round((W.sl - dx) / w); else if (dx < -w * 0.2 || (dx < -30 && v < -0.3)) i++; else if (dx > w * 0.2 || (dx > 30 && v > 0.3)) i--;
+      settle(i, v);
     };
     pgs.addEventListener('pointerup', e => end(e, false)); pgs.addEventListener('pointercancel', e => end(e, true));
     pgs.addEventListener('click', e => { if (pn() - W.block < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // a swipe that ends on a button does not press it
   }
   /* the map goes back to following you, and one-finger swipes turn the page again */
+  /* is this part of the ride screen on the screen now (its page is the one showing, and the app is not hidden)? */
+  function shown(sel) {
+    if (document.hidden) return false; const e = $(sel), pgs = $('#rPages'); if (!e) return false; if (!pgs) return true;
+    const pg = e.closest('.pg'); return !pg || Array.prototype.indexOf.call(pgs.children, pg) === R.pg;
+  }
+  /* bring the map up to date: the new part of the track (all of it after a while away), and where you are */
+  function mapCatchUp() {
+    const m = R.map, P = R.rec && R.rec.points; if (!m || !P) return; const f = R.rec.lastFix;
+    if (R.mapDirty) { const k = R.mapDrawn || 0; if (P.length - k > 1 || !k) m.setTrack(P); else m.addPoint(P[P.length - 1].lat, P[P.length - 1].lon); R.mapDrawn = P.length; R.mapDirty = false; }
+    if (f) m.setPos(f.lat, f.lon);
+  }
   function lockMap() { if (!R.map || !R.map.dragging()) return; R.map.drag(false); R.map.recenter(); const mv = $('#mMove'), re = $('#mRe'); if (mv) mv.setAttribute('aria-pressed', 'false'); if (re) re.hidden = true; }
 
   function mount(app) {
@@ -132,7 +166,7 @@
     if (R.pg >= pages.length) R.pg = 0;
     R.cells = $$('.cell[data-f]', app).map(el => ({ el, def: CP.fields.by(el.dataset.f), vs: $('.vl span', el), txt: '', len: -1 }));
     const pgs = $('#rPages'); pgs.scrollLeft = R.pg * pgs.clientWidth;
-    pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; lockMap(); $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
+    pgs.addEventListener('scroll', () => { const i = Math.round(pgs.scrollLeft / Math.max(1, pgs.clientWidth)); if (i !== R.pg) { R.pg = i; lockMap(); if (!R.swiping) { if (shown('#rMap')) mapCatchUp(); if (shown('.elc')) R.lastElev = 0; } $$('#rDots button').forEach((b, k) => b.setAttribute('aria-current', k === i)); } });
     pgs.addEventListener('pointerdown', () => { R.touchT = now(); });
     swipe(pgs);
     $$('#rDots button').forEach(b => { b.onclick = () => { R.touchT = now(); pgs.scrollTo({ left: +b.dataset.i * pgs.clientWidth, behavior: 'smooth' }); }; });
@@ -140,7 +174,7 @@
     $('#rMore').onclick = () => CP.guide.moreSheet();
     const mc = $('#rMap');
     if (mc) {
-      CP.map.create(mc, { drag: false }).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.outside) CP.outside.onMap(m); if (CP.live) CP.live.onMap(m);
+      CP.map.create(mc, { drag: false }).then(m => { if (!m || !R.mounted) { if (m) m.destroy(); return; } R.map = m; m.setTrack(R.rec.points); R.mapDrawn = R.rec.points.length; R.mapDirty = false; const v = R.rec.lastFix; if (v) m.setPos(v.lat, v.lon); if (CP.guide) CP.guide.onMap(m); if (CP.outside) CP.outside.onMap(m); if (CP.live) CP.live.onMap(m);
         m.onFree(() => { const b = $('#mRe'); if (b) b.hidden = false; }); const re = $('#mRe'); if (re) re.onclick = () => { m.recenter(); re.hidden = true; lockMap(); };
         const mv = $('#mMove'); if (mv) mv.onclick = () => { if (m.dragging()) { lockMap(); return; } m.drag(true); mv.setAttribute('aria-pressed', 'true'); $('#mRe').hidden = false; A().toast('Drag the map to look around. ◎ goes back to you and to swiping.'); };
         $$('.mapb button[data-z]').forEach(b => { b.onclick = () => m.map.setZoom(m.map.getZoom() + (+b.dataset.z)); }); }).catch(() => { mc.innerHTML = '<p class="dim" style="padding:24px;text-align:center">The map needs a connection the first time. Your route is still recorded.</p>'; });
@@ -179,7 +213,7 @@
     const ck = $('#rClk'); if (ck) ck.textContent = U.clock(t);
     paintCtl();
     const el = $('#rElT'); if (el) el.textContent = v.alt == null ? 'No elevation yet' : 'Grade ' + v.grade.toFixed(1) + '%   Ascent ' + U.int(v.ascent) + ' m   Now ' + U.int(v.alt) + ' m';
-    if (force || t - R.lastElev > (CP.helpers && CP.helpers.saving() ? 30000 : 5000)) { R.lastElev = t; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, v.distance); }
+    if (force || (t - R.lastElev > (CP.helpers && CP.helpers.saving() ? 30000 : 5000) && shown('.elc'))) { R.lastElev = t; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, v.distance); }
     if (v.status === 'recording') { alerts(v); ranges(v, t); }
     if (t - R.lastSave > 15000) persist();
   }
@@ -272,6 +306,7 @@
   function finish(name, toStrava) {
     const rec = R.rec; rec.stop(now());
     const ride = rec.ride({ id: 'r' + rec.startT, name, who: R.who || CP.riders.cur(), profile: profile(), weightKg: S().weight, build: CP.build, workout: R.wk ? R.wk.w.name : null, workoutTest: R.wk && R.wk.w.test ? R.wk.w.test : null }, (g => (g && g.r ? { routeName: String(g.r.name || '').slice(0, 60), routeDone: !!g.done } : {}))(CP.guide.state()));
+    if (R.wk && !CP.train.finished(R.wk.w, ride)) ride.workoutPart = true;   // stopped early: no trophy, XP or plan tick for it
     /* time in each zone, for the Fitness page */
     const z = CP.goals.zoneSecs(ride.pws, ride.hrs, ride.ftp, ride.maxHr); ride.sum.pz = z.pz; ride.sum.hz = z.hz;
     CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); if (CP.strava) CP.strava.afterSave(ride, toStrava); CP.coach.afterRide(ride, () => CP.progress.afterRide(ride)); CP.sync.soon(500); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
@@ -404,7 +439,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!active()) return;
     if (document.visibilityState === 'hidden') { R.hiddenAt = now(); persist(); }
-    else { wakeOn(); if (R.hiddenAt && now() - R.hiddenAt > 10000) A().toast('The screen was off for ' + U.time(now() - R.hiddenAt) + '. That time is not counted.', 6000); R.hiddenAt = 0; setTimeout(fitAll, 50); }
+    else { wakeOn(); if (R.hiddenAt && now() - R.hiddenAt > 10000) A().toast('The screen was off for ' + U.time(now() - R.hiddenAt) + '. That time is not counted.', 6000); R.hiddenAt = 0; setTimeout(() => { fitAll(); if (shown('#rMap')) mapCatchUp(); R.lastElev = 0; }, 50); }
   });
   root.addEventListener('pagehide', persist);
   root.addEventListener('resize', () => { if (R.mounted) { setTimeout(() => { fitAll(); if (R.map) R.map.invalidate(); const pgs = $('#rPages'); if (pgs) pgs.scrollLeft = R.pg * pgs.clientWidth; const cv = $('.elc'); if (cv) CP.elevChart(cv, R.rec.points, R.rec.dist); }, 80); } });

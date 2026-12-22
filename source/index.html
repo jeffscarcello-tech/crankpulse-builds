@@ -58,6 +58,7 @@ textarea.field{min-height:84px;resize:vertical}
 #banner span{flex:1;min-width:0}
 #banner button{border:0;border-radius:10px;background:var(--onacc);color:var(--acc);font-weight:800;min-height:40px;padding:0 14px}
 #toast{position:fixed;left:50%;bottom:calc(var(--sab) + 84px);transform:translateX(-50%);max-width:88vw;background:#000d;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600;z-index:60;display:none;text-align:center;pointer-events:none}
+#toast.top{top:calc(var(--sat) + 12px);bottom:auto}
 #sheet{position:fixed;inset:0;z-index:40;background:#0009;display:none;align-items:flex-end}
 #sheet>div{width:100%;max-width:720px;margin:0 auto;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column;position:relative;overflow:hidden;background:var(--card);border-radius:20px 20px 0 0}
 #sheetBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:18px 16px calc(var(--sab) + 16px)}
@@ -86,7 +87,7 @@ textarea.field{min-height:84px;resize:vertical}
 .pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-y}
 .pages.drag{scroll-snap-type:none;scroll-behavior:auto}
 .pages::-webkit-scrollbar{display:none}
-.pg{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;position:relative;padding:0 2px}
+.pg{isolation:isolate;flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;position:relative;padding:0 2px}
 .grid{height:100%;display:grid;gap:6px;grid-template-columns:repeat(var(--c),minmax(0,1fr));grid-template-rows:repeat(var(--r),minmax(0,1fr))}
 .g1{--c:1;--r:1}.g2{--c:1;--r:2}.g3{--c:1;--r:3}.g4{--c:2;--r:2}.g6{--c:2;--r:3}.g8{--c:2;--r:4}.g10{--c:2;--r:5}
 @media (orientation:landscape) and (max-height:520px){.g2{--c:2;--r:1}.g3{--c:3;--r:1}.g4{--c:4;--r:1}.g6{--c:3;--r:2}.g8{--c:4;--r:2}.g10{--c:5;--r:2}.ctl .btn{min-height:44px}.rtop{min-height:26px;padding-bottom:2px}}

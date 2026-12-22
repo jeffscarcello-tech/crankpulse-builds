@@ -10,6 +10,11 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: go
 const B = a => new DataView(new Uint8Array(a).buffer);
 const G = CP.gatt;
 
+t('a workout counts as finished at 80% of its time; a test needs power to read a result from', () => {
+  const T = CP.train, w = T.LIB.find(x => !x.test), test = T.LIB.find(x => x.test), sec = T.total(w);
+  assert.equal(T.finished(w, { timer: sec * 700 }), false); assert.equal(T.finished(w, { timer: sec * 850 }), true);
+  assert.equal(T.finished(test, { timer: 9e6, sum: {} }), false); assert.equal(T.finished(test, { timer: 9e5, sum: { best: { 60: 300 } } }), true); assert.equal(T.finished(null, {}), false); });
+
 /* ---------- Bluetooth messages ---------- */
 t('heart rate: 8-bit value, 16-bit value, contact, energy and RR intervals', () => {
   assert.equal(G.parseHr(B([0x00, 72])).hr, 72);

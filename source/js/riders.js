@@ -190,7 +190,9 @@
     sync.busy = (async () => {
       let ok = true;
       for (const acc of accounts()) { try { await syncAccount(acc); } catch (e) { ok = false; sync.err = String(e && e.message || e); } }
-      sync.dirty = false; sync.last = now(); sync.state = ok ? 'ok' : 'error'; if (ok) { s.lastSync = sync.last; } A().save(); paintLine(); if (CP.teams) CP.teams.scanSoon(400);
+      sync.dirty = false; sync.last = now(); sync.state = ok ? 'ok' : 'error'; if (ok) { s.lastSync = sync.last; sync.err = null; sync.retry = 0; }
+      else { sync.retry = Math.min((sync.retry || 15000) * 2, 300000); sync.soon(sync.retry); }   /* no signal or a server problem: try again by itself (30 s, 1, 2, 4 then every 5 minutes) */
+      A().save(); paintLine(); if (CP.teams) CP.teams.scanSoon(400);
       return ok;
     })().finally(() => { sync.busy = false; if (sync.again) { sync.again = false; sync.soon(200); } });
     return sync.busy;

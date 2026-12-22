@@ -125,8 +125,12 @@
 
   /* round trip: a new loop on roads from here (OpenRouteService), or one of your own past rides that starts near here */
   function loop(at, k, seed) {
-    return roadCall({ pts: [at], round: { m: Math.round(k * 1000), seed } }).then(j => { const x = N().road(j); if (!x) throw new Error('no_road'); return N().make(x.pts, { name: 'Loop ' + U.one(k) + ' km', src: 'round', cues: x.cues, road: true, seed, mix: x.mix, easy: !!S().easyRoutes }); });
+    return roadCall({ pts: [at], round: { m: Math.round(k * 1000), seed } }).then(j => { const x = N().road(j); if (!x) throw new Error('no_road'); const r = N().make(x.pts, { name: 'Loop', src: 'round', cues: x.cues, road: true, seed: j.seed == null ? seed : j.seed, mix: x.mix, easy: !!S().easyRoutes });
+      r.name = 'Loop ' + U.one(r.len / 1000) + ' km';   // its real length, not the one asked for
+      if (Math.abs(r.len / 1000 / k - 1) > 0.15) r._far = 'The closest loop from here is ' + U.one(r.len / 1000) + ' km. Try another loop for a different one.';
+      return r; });
   }
+  const farNote = r => { const m = r._far; delete r._far; return () => { if (m) A().toast(m, 6000); }; };
   function roundSheet() {
     A().sheet('<h3>Round trip</h3><p class="dim">How far do you want to ride? CrankPulse makes a loop on roads from where you are, or finds your past rides that start near here.</p><label class="dim" for="rtKm">Distance (km)</label><input class="field" id="rtKm" type="number" inputmode="decimal" min="2" max="400" value="' + (S().roundKm || 20) + '"><div class="err" id="rtErr"></div>' +
       '<button class="btn pri" id="rtLoop">Make a loop on roads</button><p></p><div class="row"><button class="btn" id="rtNo">Cancel</button><button class="btn" id="rtFind">My past rides</button></div>');
@@ -135,7 +139,7 @@
     $('#rtLoop').onclick = () => {
       const k = km_(); if (!k) return; if (k > 200) return ($('#rtErr').textContent = 'A loop on roads can be up to 200 km.');
       $('#rtErr').textContent = 'Making a loop…'; $('#rtLoop').disabled = true;
-      locate().then(h => loop(h, k, Math.floor(Math.random() * 1000))).then(r => save(r).then(() => { A().closeSheet(); RT.open = r.id; if (RT.host) preview(RT.host, r.id); }))
+      locate().then(h => loop(h, k, Math.floor(Math.random() * 1000))).then(r => { const note = farNote(r); return save(r).then(() => { A().closeSheet(); RT.open = r.id; if (RT.host) preview(RT.host, r.id); note(); }); })
         .catch(e => { const er = $('#rtErr'), b = $('#rtLoop'); if (b) b.disabled = false; if (er) er.textContent = e && e.message === 'gps' ? 'CrankPulse needs your location for this. Allow location and try again.' : e && e.message === 'full' ? 'You have ' + MAX + ' routes. Delete some first.' : ({ no_routing: 'Loops on roads are not set up yet. Try My past rides.', offline: 'Making a loop needs a signal.', no_road: 'No roads found near here.', slow_down: 'Too many routes in a short time. Wait a minute.', routing_busy: 'The road map is busy. Try again in a minute.' })[e && e.message] || 'Could not make a loop. Try again.'; });
     };
     $('#rtFind').onclick = () => {
@@ -233,7 +237,7 @@
       $('#rvName').onclick = () => { A().sheet('<h3>Rename route</h3><input class="field" id="rnIn" maxlength="60" value="' + U.esc(r.name) + '"><div class="row"><button class="btn" id="rnNo">Cancel</button><button class="btn pri" id="rnOk">Save</button></div>'); $('#rnNo').onclick = A().closeSheet; $('#rnOk').onclick = () => { const n = $('#rnIn').value.trim(); if (!n) return; r.name = n.slice(0, 60); save(r).then(() => { A().closeSheet(); preview(el, id); }); }; };
       if ($('#rvAgain')) $('#rvAgain').onclick = () => {
         const b = $('#rvAgain'); b.disabled = true; b.textContent = 'Making a loop…';
-        loop(r.pts[0].slice(0, 2), S().roundKm || Math.max(2, Math.round(r.len / 1000)), ((r.seed || 0) + 1 + Math.floor(Math.random() * 50)) % 1000).then(x => save(x).then(() => del(r.id)).then(() => { if (S().routeId === r.id) choose(x); RT.open = x.id; cleanup(); preview(el, x.id); }))
+        loop(r.pts[0].slice(0, 2), S().roundKm || Math.max(2, Math.round(r.len / 1000)), ((r.seed || 0) + 1 + Math.floor(Math.random() * 50)) % 1000).then(x => { const note = farNote(x); return save(x).then(() => del(r.id)).then(() => { if (S().routeId === r.id) choose(x); RT.open = x.id; cleanup(); preview(el, x.id); note(); }); })
           .catch(e => { A().toast(e && e.message === 'offline' ? 'Making a loop needs a signal' : 'Could not make another loop', 3500); const c = $('#rvAgain'); if (c) { c.disabled = false; c.textContent = 'Try another loop'; } });
       };
       $('#rvRev').onclick = () => { const x = reverse(r); save(x).then(() => { RT.open = x.id; cleanup(); preview(el, x.id); A().toast('Reversed route saved'); }).catch(() => A().toast('Could not save the route')); };
