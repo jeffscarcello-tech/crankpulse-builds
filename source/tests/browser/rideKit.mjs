@@ -1,6 +1,7 @@
 // Shared helpers for ride browser tests: a fake phone GPS, clock, wake lock and speaker, plus signed-in contexts.
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); const { chromium } = require('playwright');
 export const INIT = () => {
+  window.__cpNoBadgeCheer = true;   // badge cheers after a ride are tested in v014; elsewhere they would cover the screen after a first ride
   window.__geo = { ok: null, err: null };
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition(ok, err) { window.__geo.ok = ok; window.__geo.err = err; window.__geo.n = (window.__geo.n || 0) + 1; return 7; }, clearWatch() { window.__geo.ok = null; window.__geo.off = (window.__geo.off || 0) + 1; } } });
   window.__feed = f => { if (window.__geo.ok) window.__geo.ok({ timestamp: f.t, coords: { latitude: f.lat, longitude: f.lon, altitude: f.alt == null ? null : f.alt, accuracy: f.acc, speed: f.spd == null ? null : f.spd } }); };

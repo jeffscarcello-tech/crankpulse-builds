@@ -87,7 +87,7 @@
       '<div class="card tmh"><div class="tmt"><span class="av tav">' + U.esc(((t && t.name) || '?').trim()[0].toUpperCase()) + '</span><div class="l"><b class="nm" id="tmName">' + U.esc(t ? t.name : 'Team') + '</b><small class="dim">' + (t ? (T.members ? T.members.length + (T.members.length === 1 ? ' rider' : ' riders') + ' · ' : '') + 'code ' + U.esc(t.code) : 'Loading…') + '</small></div></div>' +
       '<div class="row"><button class="btn" id="tmMem">Members</button><button class="btn" id="tmInv">Invite</button></div></div>' +
       '<div id="tmLive"></div>' +
-      '<div class="seg sm" id="tmSeg">' + [['feed', 'Feed'], ['board', 'Board'], ['chal', 'Challenges'], ['segs', 'Segments']].map(x => '<button data-tt="' + x[0] + '" aria-pressed="' + (T.tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div id="tmPane" style="margin-top:12px"></div>';
+      '<div class="seg sm" id="tmSeg">' + [['feed', 'Feed'], ['plan', 'Plan'], ['board', 'Board'], ['chal', 'Challenges'], ['segs', 'Segments']].map(x => '<button data-tt="' + x[0] + '" aria-pressed="' + (T.tab === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div id="tmPane" style="margin-top:12px"></div>';
     $('#tmBack').onclick = () => { T.id = null; T.team = null; A().render(); };
     $('#tmMem').onclick = membersSheet;
     $('#tmInv').onclick = () => T.team && shareSheet(T.team);
@@ -106,7 +106,7 @@
   }
   function pane() {
     const p = $('#tmPane'); if (!p) return;
-    if (T.tab === 'feed') feed(p); else if (T.tab === 'board') board(p); else if (T.tab === 'chal') challenges(p); else segments(p);
+    if (T.tab === 'feed') feed(p); else if (T.tab === 'plan') CP.tplan.pane(p, T.id); else if (T.tab === 'board') board(p); else if (T.tab === 'chal') challenges(p); else segments(p);
   }
   const offline = (p, again) => { if (!p.isConnected) return; p.innerHTML = '<div class="card"><p>No connection. Teams need signal.</p><button class="btn" id="tpRetry">Try again</button></div>'; $('#tpRetry').onclick = again; };
 

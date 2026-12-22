@@ -22,7 +22,7 @@
     }, () => { throw new Error('offline'); });
   }
   const roadMsg = e => ({ no_routing: 'Road routes are not set up yet, so the line goes straight', no_road: 'No road near that point, so the line goes straight there', slow_down: 'Too many road routes in a short time, so the line goes straight', routing_busy: 'The road map is busy, so the line goes straight', offline: 'No signal, so the line goes straight' })[e && e.message] || 'Could not find a road, so the line goes straight';
-  const SRC = { file: 'From a file', drawn: 'Drawn on the map', ride: 'From a ride', back: 'Back to start', round: 'Round trip' };
+  const SRC = { team: 'From your team', file: 'From a file', drawn: 'Drawn on the map', ride: 'From a ride', back: 'Back to start', round: 'Round trip' };
 
   /* ---------- saved routes ---------- */
   const rec = r => Object.assign(N().pack(r), { len: Math.round(r.len), asc: r.asc, ncl: r.climbs.length, hasEle: r.hasEle, start: r.pts[0].slice(0, 2) });
@@ -226,8 +226,9 @@
         (r.hasEle ? '<div class="card"><h2>Elevation</h2><div class="pfw">' + profileSvg(r) + '</div>' + legend() + '</div>' : '') +
         '<div class="card"><h2>Climbs</h2>' + climbList(r) + '</div>' +
         (r.src === 'round' && r.road ? '<button class="btn" id="rvAgain" style="margin-bottom:10px">Try another loop</button>' : '') +
-        '<div class="row"><button class="btn" id="rvRev">Reverse</button><button class="btn bad" id="rvDel">Delete</button></div>';
+        '<button class="btn" id="rvTeam" style="margin-bottom:10px">Send to team</button><div class="row"><button class="btn" id="rvRev">Reverse</button><button class="btn bad" id="rvDel">Delete</button></div>';
       $('#rvBack').onclick = () => { RT.open = null; cleanup(); list(el); };
+      $('#rvTeam').onclick = () => CP.tplan.sendSheet(r);
       $('#rvUse').onclick = () => { if (S().routeId === r.id) { choose(null); A().toast('No route for the next ride'); preview(el, id); } else { choose(r); A().toast('Ready: start your ride to follow ' + r.name, 3500); cleanup(); RT.open = null; A().go('ride'); } };
       $('#rvName').onclick = () => { A().sheet('<h3>Rename route</h3><input class="field" id="rnIn" maxlength="60" value="' + U.esc(r.name) + '"><div class="row"><button class="btn" id="rnNo">Cancel</button><button class="btn pri" id="rnOk">Save</button></div>'); $('#rnNo').onclick = A().closeSheet; $('#rnOk').onclick = () => { const n = $('#rnIn').value.trim(); if (!n) return; r.name = n.slice(0, 60); save(r).then(() => { A().closeSheet(); preview(el, id); }); }; };
       if ($('#rvAgain')) $('#rvAgain').onclick = () => {

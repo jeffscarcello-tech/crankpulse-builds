@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c9';
+const LOADER = 'c10';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -67,7 +67,10 @@ async function ensure(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS stravastate (st TEXT PRIMARY KEY, uid TEXT NOT NULL, exp INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS stravaup (uid TEXT NOT NULL, rid TEXT NOT NULL, upid TEXT, act TEXT, err TEXT, at INTEGER NOT NULL, PRIMARY KEY (uid, rid))'),
     db.prepare('CREATE TABLE IF NOT EXISTS watchcode (uid TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, rider TEXT NOT NULL, exp INTEGER NOT NULL)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, team TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL)')
+    db.prepare('CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, team TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS troutes (id TEXT PRIMARY KEY, team TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, pts TEXT NOT NULL, dist REAL NOT NULL, asc REAL NOT NULL, at INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS trides (id TEXT PRIMARY KEY, team TEXT NOT NULL, by TEXT NOT NULL, title TEXT NOT NULL, at INTEGER NOT NULL, route TEXT, note TEXT NOT NULL, created INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS rsvp (ride TEXT NOT NULL, uid TEXT NOT NULL, yes INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (ride, uid))')
   ]);
 }
 let ensured = false;
@@ -243,7 +246,7 @@ const levelOf = xp => { let l = 1; while (50 * l * (l + 1) <= xp) l++; return l;
 const OWN = "json_extract(m, '$.who') = 'me'";
 /* a rider's cartoon avatar, as the app stores it in their settings: only small numbers, short lower-case names and a yes/no
    are passed on to teammates (the app checks every value against its own lists again before drawing it). No photos. */
-const LOOK_N = ['skin', 'hairColor', 'eyes', 'topColor', 'accColor', 'pants', 'num'], LOOK_S = ['body', 'hairStyle', 'glasses', 'height', 'top', 'bottom', 'acc'];
+const LOOK_N = ['skin', 'hairColor', 'eyes', 'topColor', 'accColor', 'pants', 'num', 'bikeColor'], LOOK_S = ['body', 'hairStyle', 'glasses', 'height', 'top', 'bottom', 'acc', 'bikeType', 'bikeAcc', 'bikeFun'];   // the bike too (c10)
 function cleanLook(txt) {
   if (!txt || typeof txt !== 'string' || txt.length > 800) return null;
   let l; try { l = JSON.parse(txt); } catch (e) { return null; }
@@ -378,7 +381,7 @@ async function teams(request, env, rest) {
   if (sub === 'leave' && M === 'POST') {
     await env.DB.prepare('DELETE FROM members WHERE team = ?1 AND uid = ?2').bind(tid, u.id).run();
     const left = await membersOf(env, tid);
-    if (!left.length) await env.DB.batch(['DELETE FROM teams WHERE id = ?1', 'DELETE FROM challenges WHERE team = ?1', 'DELETE FROM places WHERE team = ?1', 'DELETE FROM livemsg WHERE team = ?1', 'DELETE FROM efforts WHERE seg IN (SELECT id FROM segments WHERE team = ?1)', 'DELETE FROM segments WHERE team = ?1'].map(q => env.DB.prepare(q).bind(tid)));
+    if (!left.length) await env.DB.batch(['DELETE FROM teams WHERE id = ?1', 'DELETE FROM challenges WHERE team = ?1', 'DELETE FROM places WHERE team = ?1', 'DELETE FROM livemsg WHERE team = ?1', 'DELETE FROM efforts WHERE seg IN (SELECT id FROM segments WHERE team = ?1)', 'DELETE FROM segments WHERE team = ?1', 'DELETE FROM troutes WHERE team = ?1', 'DELETE FROM rsvp WHERE ride IN (SELECT id FROM trides WHERE team = ?1)', 'DELETE FROM trides WHERE team = ?1'].map(q => env.DB.prepare(q).bind(tid)));
     else if (owner) await env.DB.prepare('UPDATE teams SET owner = ?2 WHERE id = ?1').bind(tid, left[0].uid).run();   // the longest member takes over
     return json({ ok: true });
   }
@@ -458,6 +461,61 @@ async function teams(request, env, rest) {
     const pl = await env.DB.prepare('SELECT by FROM places WHERE id = ?1 AND team = ?2').bind(arg, tid).first(); if (!pl) return json({ error: 'not_found' }, 404);
     if (pl.by !== u.id && !owner) return json({ error: 'not_yours' }, 403);
     await env.DB.prepare('DELETE FROM places WHERE id = ?1').bind(arg).run(); return json({ ok: true });
+  }
+  /* team routes: a route one rider sends to the team, so it shows in everyone's Routes list (points [lat, lon, ele]) */
+  if (sub === 'routes' && M === 'GET' && !arg) {
+    const rows = (await env.DB.prepare('SELECT id, by, name, dist, asc, at FROM troutes WHERE team = ?1 ORDER BY at DESC').bind(tid).all()).results || [];
+    const pr = await profiles(env, [...new Set(rows.map(r => r.by))]);
+    return json({ routes: rows.map(r => Object.assign(r, { byName: (pr[r.by] || {}).name || 'Rider', mine: r.by === u.id, canDelete: r.by === u.id || owner })) });
+  }
+  if (sub === 'routes' && /^r[a-f0-9]{12}$/.test(arg) && M === 'GET') {
+    const r = await env.DB.prepare('SELECT id, by, name, pts, dist, asc, at FROM troutes WHERE id = ?1 AND team = ?2').bind(arg, tid).first(); if (!r) return json({ error: 'not_found' }, 404);
+    return json({ route: Object.assign(r, { pts: JSON.parse(r.pts) }) });
+  }
+  if (sub === 'routes' && M === 'POST' && !arg) {
+    const b = await body(request) || {}; const name = cleanText(b.name, 60), pts = Array.isArray(b.pts) ? b.pts : [], dist = Number(b.dist), asc = Number(b.asc) || 0;
+    if (!name) return json({ error: 'no_name' }, 400);
+    if (pts.length < 2 || pts.length > 4000 || !pts.every(p => Array.isArray(p) && (p.length === 2 || p.length === 3) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 && (p[2] == null || Math.abs(p[2]) < 9000)) || !(dist >= 50 && dist <= 1000000) || !(asc >= 0 && asc < 100000)) return json({ error: 'bad_route' }, 400);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM troutes WHERE team = ?1').bind(tid).first(); if (n.n >= 100) return json({ error: 'too_many' }, 400);
+    if (!(await allow(env, 'tr:' + u.id, 40, 86400000))) return json({ error: 'slow_down' }, 429);
+    const id = 'r' + rand(6), clean = pts.map(p => p.length === 3 && p[2] != null ? [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6, Math.round(p[2])] : [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6]);
+    await env.DB.prepare('INSERT INTO troutes (id, team, by, name, pts, dist, asc, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(id, tid, u.id, name, JSON.stringify(clean), Math.round(dist), Math.round(asc), now).run();
+    return json({ ok: true, id });
+  }
+  if (sub === 'routes' && /^r[a-f0-9]{12}$/.test(arg) && M === 'DELETE') {
+    const r = await env.DB.prepare('SELECT by FROM troutes WHERE id = ?1 AND team = ?2').bind(arg, tid).first(); if (!r) return json({ error: 'not_found' }, 404);
+    if (r.by !== u.id && !owner) return json({ error: 'not_yours' }, 403);
+    await env.DB.batch([env.DB.prepare('DELETE FROM troutes WHERE id = ?1').bind(arg), env.DB.prepare('UPDATE trides SET route = NULL WHERE route = ?1').bind(arg)]); return json({ ok: true });
+  }
+  /* planned rides: a day and time, maybe a team route, and who is coming. Kept until a day after the ride */
+  if (sub === 'rides' && M === 'GET' && !arg) {
+    await env.DB.batch([env.DB.prepare('DELETE FROM rsvp WHERE ride IN (SELECT id FROM trides WHERE team = ?1 AND at < ?2)').bind(tid, now - 86400000), env.DB.prepare('DELETE FROM trides WHERE team = ?1 AND at < ?2').bind(tid, now - 86400000)]);
+    const rows = (await env.DB.prepare('SELECT t.id, t.by, t.title, t.at, t.route, t.note, r.name AS rname, r.dist AS rdist FROM trides t LEFT JOIN troutes r ON r.id = t.route WHERE t.team = ?1 ORDER BY t.at').bind(tid).all()).results || [];
+    const rs = rows.length ? ((await env.DB.prepare('SELECT ride, uid, yes FROM rsvp WHERE ride IN (SELECT id FROM trides WHERE team = ?1)').bind(tid).all()).results || []) : [];
+    const pr = await profiles(env, [...new Set(rows.map(r => r.by).concat(rs.map(x => x.uid)))]), nm = id => (pr[id] || {}).name || 'Rider';
+    return json({ rides: rows.map(r => { const mine = rs.filter(x => x.ride === r.id); return { id: r.id, title: r.title, at: r.at, note: r.note, route: r.route ? { id: r.route, name: r.rname, dist: r.rdist } : null, byName: nm(r.by), mine: r.by === u.id, canDelete: r.by === u.id || owner,
+      going: mine.filter(x => x.yes).map(x => nm(x.uid)), notGoing: mine.filter(x => !x.yes).map(x => nm(x.uid)), me: (m => (m ? !!m.yes : null))(mine.find(x => x.uid === u.id)) }; }) });
+  }
+  if (sub === 'rides' && M === 'POST' && !arg) {
+    const b = await body(request) || {}; const title = cleanText(b.title, 50), at = Number(b.at), note = cleanText(b.note, 120) || '', route = b.route ? String(b.route) : null;
+    if (!title || !(at > now - 3600000 && at < now + 180 * 86400000)) return json({ error: 'bad_ride' }, 400);
+    if (route && !(/^r[a-f0-9]{12}$/.test(route) && await env.DB.prepare('SELECT 1 AS x FROM troutes WHERE id = ?1 AND team = ?2').bind(route, tid).first())) return json({ error: 'bad_route' }, 400);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM trides WHERE team = ?1').bind(tid).first(); if (n.n >= 30) return json({ error: 'too_many' }, 400);
+    if (!(await allow(env, 'pr:' + u.id, 30, 86400000))) return json({ error: 'slow_down' }, 429);
+    const id = 'g' + rand(6);
+    await env.DB.batch([env.DB.prepare('INSERT INTO trides (id, team, by, title, at, route, note, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(id, tid, u.id, title, Math.round(at), route, note, now), env.DB.prepare('INSERT INTO rsvp (ride, uid, yes, at) VALUES (?1, ?2, 1, ?3)').bind(id, u.id, now)]);
+    return json({ ok: true, id });
+  }
+  if (sub === 'rides' && /^g[a-f0-9]{12}$/.test(arg) && M === 'POST') {
+    const b = await body(request) || {}; if (typeof b.yes !== 'boolean') return json({ error: 'bad_answer' }, 400);
+    if (!(await env.DB.prepare('SELECT 1 AS x FROM trides WHERE id = ?1 AND team = ?2').bind(arg, tid).first())) return json({ error: 'not_found' }, 404);
+    await env.DB.prepare('INSERT INTO rsvp (ride, uid, yes, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(ride, uid) DO UPDATE SET yes = excluded.yes, at = excluded.at').bind(arg, u.id, b.yes ? 1 : 0, now).run();
+    return json({ ok: true });
+  }
+  if (sub === 'rides' && /^g[a-f0-9]{12}$/.test(arg) && M === 'DELETE') {
+    const r = await env.DB.prepare('SELECT by FROM trides WHERE id = ?1 AND team = ?2').bind(arg, tid).first(); if (!r) return json({ error: 'not_found' }, 404);
+    if (r.by !== u.id && !owner) return json({ error: 'not_yours' }, 403);
+    await env.DB.batch([env.DB.prepare('DELETE FROM rsvp WHERE ride = ?1').bind(arg), env.DB.prepare('DELETE FROM trides WHERE id = ?1').bind(arg)]); return json({ ok: true });
   }
   /* segments: a stretch of road the team races on, with a crown for the fastest */
   if (sub === 'segments' && M === 'GET') {
@@ -722,6 +780,23 @@ async function weather(request, env) {
   if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || q.get('lat') === null || q.get('lon') === null) return json({ error: 'bad_place' }, 400);
   if (!(await allow(env, 'wx:' + u.id, 60, 3600000))) return json({ error: 'slow_down' }, 429);
   const la = lat.toFixed(2), lo = lon.toFixed(2);
+  /* one hour in the next 16 days (a planned ride): ?at= in ms (c10) */
+  if (q.get('at') !== null) {
+    const at = Number(q.get('at')), nw = Date.now();
+    if (!isFinite(at) || at < nw - 3 * 3600000) return json({ error: 'bad_time' }, 400);
+    if (at > nw + 15.5 * 86400000) return json({ far: true });
+    const f = await cached('wxl/' + la + ',' + lo, 3600, async () => {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m&forecast_days=16&timeformat=unixtime&wind_speed_unit=kmh&timezone=GMT';
+      let r, j; try { r = await fetch(url, { headers: { 'User-Agent': UA } }); j = await r.json(); } catch (e) { return null; }
+      if (!r.ok || !j || !j.hourly || !Array.isArray(j.hourly.time)) return null;
+      const h = j.hourly, n = x => (x == null || !isFinite(+x) ? null : +x);
+      return { at: Date.now(), hours: h.time.map((t, i) => [t * 1000, n(h.temperature_2m[i]), n((h.precipitation_probability || [])[i]), n((h.weather_code || [])[i]), n((h.wind_speed_10m || [])[i]), n((h.wind_direction_10m || [])[i])]) };
+    });
+    if (!f) return json({ error: 'weather_busy' }, 503);
+    let best = null; f.hours.forEach(x => { if (!best || Math.abs(x[0] - at) < Math.abs(best[0] - at)) best = x; });
+    if (!best || Math.abs(best[0] - at) > 2 * 3600000) return json({ far: true });
+    return json({ hour: { t: best[0], temp: best[1], pop: best[2], code: best[3], wind: best[4], dir: best[5] } });
+  }
   const v = await cached('wx/' + la + ',' + lo, 900, async () => {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m&forecast_hours=12&timeformat=unixtime&wind_speed_unit=kmh&timezone=GMT';
     let r, j; try { r = await fetch(url, { headers: { 'User-Agent': UA } }); j = await r.json(); } catch (e) { return null; }

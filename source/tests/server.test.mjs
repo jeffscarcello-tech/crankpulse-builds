@@ -10,7 +10,7 @@ const call = async (p, o = {}, ip) => { const r = await fetch(site.url + p, { me
 
 await t('before install: health not ok, almost-ready page', async () => { const h = await call('/api/health'); assert.equal(h.j.ok, false); const r = await fetch(site.url + '/'); assert.match(await r.text(), /Almost ready/); });
 await t('updater installs the build from (fake) GitHub into D1', async () => { await installBuild(site.DB, dist); const g = await site.DB.prepare("SELECT v FROM appmeta WHERE k='ghbuild'").first(); assert.equal(g.v, BUILD); });
-await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c9'); assert.match(h.j.updater.r, /installed/); });
+await t('health shows build, loader and updater status', async () => { site.env.__x = 1; const h = await call('/api/health'); assert.equal(h.j.ok, true); assert.equal(h.j.build, BUILD); assert.equal(h.j.loader, 'c10'); assert.match(h.j.updater.r, /installed/); });
 await t('app, sw, manifest, icons are served; ETag gives 304; no framing', async () => {
   const r = await fetch(site.url + '/'); const html = await r.text(); assert.match(html, new RegExp(BUILD)); assert.equal(r.headers.get('x-frame-options'), 'DENY');
   const r2 = await fetch(site.url + '/', { headers: { 'If-None-Match': r.headers.get('etag') } }); assert.equal(r2.status, 304);
@@ -460,6 +460,67 @@ await t('admin: 10 tries from one address then locked out; another address is fi
   const post = async ip => { const fd = new FormData(); fd.append('pw', 'bad'); const r = await fetch(site.url + '/admin', { method: 'POST', body: fd, headers: { 'x-test-ip': ip } }); return r.text(); };
   let last; for (let i = 0; i < 11; i++) last = await post('3.3.3.3'); assert.match(last, /Too many/); assert.equal(await post('3.3.3.4'), 'Wrong password'); });
 /* ---------- loader c9: the map code sent as text (no decoding), pictures decoded once, referrer policy ---------- */
+/* ---------- loader c10: team routes and planned family rides ---------- */
+await t('team routes (c10): send a route to the team, everyone lists and opens it, checks, only yours or owner deletes, outsiders shut out', async () => {
+  const A = { Authorization: 'Bearer ' + await signIn('ra@example.com', '6.9.1.1') }, B = { Authorization: 'Bearer ' + await signIn('rb@example.com', '6.9.1.2') }, C = { Authorization: 'Bearer ' + await signIn('rc@example.com', '6.9.1.3') };
+  await call('/api/me/profile', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Ann' }) }); await call('/api/me/profile', { method: 'POST', headers: B, body: JSON.stringify({ name: 'Ben' }) });
+  const tm = (await call('/api/teams', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Fam' }) })).j.team; await call('/api/teams/join', { method: 'POST', headers: B, body: JSON.stringify({ code: tm.code }) });
+  const P = Array.from({ length: 30 }, (_, i) => [49.9, -97.2 + i * 0.001234567, 240 + i]), base = '/api/teams/' + tm.id + '/routes';
+  const post = (h, b) => call(base, { method: 'POST', headers: h, body: JSON.stringify(b) });
+  assert.equal((await post(B, { name: '', pts: P, dist: 2600 })).j.error, 'no_name');
+  assert.equal((await post(B, { name: 'X', pts: [[1, 2]], dist: 2600 })).j.error, 'bad_route');
+  assert.equal((await post(B, { name: 'X', pts: [[91, 2], [1, 2]], dist: 2600 })).j.error, 'bad_route');
+  assert.equal((await post(B, { name: 'X', pts: Array.from({ length: 4001 }, () => [1, 2]), dist: 2600 })).j.error, 'bad_route');
+  assert.equal((await post(C, { name: 'X', pts: P, dist: 2600 })).s, 404, 'not a member');
+  const r = (await post(B, { name: 'Park <loop>', pts: P, dist: 2600.4, asc: 30 })).j; assert.equal(r.ok, true); assert.match(r.id, /^r[a-f0-9]{12}$/);
+  const l = (await call(base, { headers: A })).j.routes; assert.equal(l.length, 1); assert.equal(l[0].name, 'Park loop'); assert.equal(l[0].byName, 'Ben'); assert.equal(l[0].dist, 2600); assert.equal(l[0].mine, false); assert.equal(l[0].canDelete, true, 'owner may delete'); assert.equal(l[0].pts, undefined, 'the list has no points');
+  const one = (await call(base + '/' + r.id, { headers: A })).j.route; assert.equal(one.pts.length, 30); assert.deepEqual(one.pts[1], [49.9, -97.198765, 241]);
+  assert.equal((await call(base + '/' + r.id, { headers: C })).s, 404);
+  const r2 = (await post(A, { name: 'Ann route', pts: P.map(p => [p[0], p[1]]), dist: 2600 })).j;
+  assert.equal((await call(base + '/' + r2.id, { method: 'DELETE', headers: B })).j.error, 'not_yours');
+  assert.equal((await call(base + '/' + r.id, { method: 'DELETE', headers: A })).j.ok, true, 'owner deletes a member route');
+  assert.equal((await call(base, { headers: B })).j.routes.length, 1);
+});
+await t('teammates see your bike too (c10): bike type, colour and extras pass; bad values do not', async () => {
+  const A = { Authorization: 'Bearer ' + await signIn('la@example.com', '6.9.3.1') }, B = { Authorization: 'Bearer ' + await signIn('lb@example.com', '6.9.3.2') };
+  const tm = (await call('/api/teams', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Fam' }) })).j.team; await call('/api/teams/join', { method: 'POST', headers: B, body: JSON.stringify({ code: tm.code }) });
+  const look = { body: 'girl', acc: 'crown', bikeType: 'bmx', bikeColor: 12, bikeAcc: 'bell', bikeFun: 'trophy', evil: '<x>' };
+  await call('/api/me/settings', { method: 'PUT', headers: A, body: JSON.stringify({ at: Date.now(), me: { look: JSON.stringify(look) } }) });
+  const ms = (await call('/api/teams/' + tm.id, { headers: B })).j.members, a = ms.find(m => m.owner).look;
+  assert.equal(a.bikeType, 'bmx'); assert.equal(a.bikeColor, 12); assert.equal(a.bikeAcc, 'bell'); assert.equal(a.bikeFun, 'trophy'); assert.equal(a.acc, 'crown'); assert.equal(a.evil, undefined);
+  await call('/api/me/settings', { method: 'PUT', headers: A, body: JSON.stringify({ at: Date.now(), me: { look: JSON.stringify({ bikeType: 'BMX<script>', bikeColor: 500 }) } }) });
+  const b = (await call('/api/teams/' + tm.id, { headers: B })).j.members.find(m => m.owner).look; assert.ok(!b || (b.bikeType === undefined && b.bikeColor === undefined), 'bad values dropped');
+});
+await t('planned rides (c10): plan with a team route, everyone sees it, yes/no answers, route deleted keeps the ride, past rides tidy away', async () => {
+  const A = { Authorization: 'Bearer ' + await signIn('pa@example.com', '6.9.2.1') }, B = { Authorization: 'Bearer ' + await signIn('pb@example.com', '6.9.2.2') }, C = { Authorization: 'Bearer ' + await signIn('pc@example.com', '6.9.2.3') };
+  await call('/api/me/profile', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Ann' }) }); await call('/api/me/profile', { method: 'POST', headers: B, body: JSON.stringify({ name: 'Ben' }) });
+  const tm = (await call('/api/teams', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Fam' }) })).j.team; await call('/api/teams/join', { method: 'POST', headers: B, body: JSON.stringify({ code: tm.code }) });
+  const base = '/api/teams/' + tm.id + '/rides', P = [[49.9, -97.2], [49.9, -97.19]];
+  const rt = (await call('/api/teams/' + tm.id + '/routes', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Loop', pts: P, dist: 720 }) })).j.id;
+  const post = (h, b) => call(base, { method: 'POST', headers: h, body: JSON.stringify(b) }), soon = Date.now() + 2 * 86400000;
+  assert.equal((await post(A, { title: '', at: soon })).j.error, 'bad_ride');
+  assert.equal((await post(A, { title: 'X', at: Date.now() - 7200000 })).j.error, 'bad_ride', 'not in the past');
+  assert.equal((await post(A, { title: 'X', at: Date.now() + 200 * 86400000 })).j.error, 'bad_ride', 'not more than 180 days ahead');
+  assert.equal((await post(A, { title: 'X', at: soon, route: 'r000000000000' })).j.error, 'bad_route');
+  assert.equal((await post(C, { title: 'X', at: soon })).s, 404);
+  const g = (await post(A, { title: 'Saturday <ride>', at: soon, route: rt, note: 'Bring snacks' })).j; assert.equal(g.ok, true);
+  const later = (await post(B, { title: 'Later', at: soon + 86400000 })).j;
+  let l = (await call(base, { headers: B })).j.rides; assert.equal(l.length, 2); assert.equal(l[0].title, 'Saturday ride'); assert.equal(l[0].route.name, 'Loop'); assert.equal(l[0].route.dist, 720); assert.equal(l[0].note, 'Bring snacks');
+  assert.deepEqual(l[0].going, ['Ann'], 'the planner is going'); assert.equal(l[0].me, null); assert.equal(l[0].byName, 'Ann'); assert.equal(l[0].canDelete, false);
+  assert.equal((await call(base + '/' + g.id, { method: 'POST', headers: B, body: JSON.stringify({ yes: 'y' }) })).j.error, 'bad_answer');
+  assert.equal((await call(base + '/' + g.id, { method: 'POST', headers: B, body: JSON.stringify({ yes: false }) })).j.ok, true);
+  l = (await call(base, { headers: A })).j.rides; assert.deepEqual(l[0].notGoing, ['Ben']);
+  await call(base + '/' + g.id, { method: 'POST', headers: B, body: JSON.stringify({ yes: true }) });
+  l = (await call(base, { headers: B })).j.rides; assert.deepEqual(l[0].going.sort(), ['Ann', 'Ben']); assert.equal(l[0].me, true, 'my answer is true or false'); assert.equal(l[0].notGoing.length, 0, 'changing the answer replaces it');
+  await call('/api/teams/' + tm.id + '/routes/' + rt, { method: 'DELETE', headers: A });
+  l = (await call(base, { headers: B })).j.rides; assert.equal(l[0].route, null, 'the route went, the ride stays');
+  assert.equal((await call(base + '/' + g.id, { method: 'DELETE', headers: B })).j.error, 'not_yours');
+  assert.equal((await call(base + '/' + later.id, { method: 'DELETE', headers: A })).j.ok, true, 'the team owner may cancel any');
+  await site.DB.prepare('UPDATE trides SET at = ?1 WHERE id = ?2').bind(Date.now() - 2 * 86400000, g.id).run();
+  assert.equal((await call(base, { headers: A })).j.rides.length, 0, 'a ride over a day ago is tidied away');
+  assert.equal((await site.DB.prepare('SELECT COUNT(*) AS n FROM rsvp WHERE ride = ?1').bind(g.id).first()).n, 0, 'with its answers');
+});
+
 await t('map files (c9): sent as text with a day of caching; icons still right; other sites see only the site', async () => {
   const a = JSON.parse(fs.readFileSync(path.join(dist, 'app.json'), 'utf8'));
   for (const [p, type, start] of [['/maplibre-gl.mjs', 'text/javascript', '/**\n* MapLibre GL JS'], ['/maplibre-gl-worker.mjs', 'text/javascript', '/**\n* MapLibre GL JS'], ['/maplibre-gl.css', 'text/css', ''], ['/leaflet-maplibre-gl.js', 'application/javascript', ''], ['/leaflet.js', 'application/javascript', ''], ['/map-licenses.txt', 'text/plain', 'Map code used by CrankPulse']]) {

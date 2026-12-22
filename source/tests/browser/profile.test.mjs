@@ -143,7 +143,7 @@ console.log('\n=== B. look maker ===');
   log(await page.$('#pfAv svg.withbike') !== null, 'B: the profile shows the rider with their bike');
   await tap(page, '#pfLook'); await page.waitForSelector('#avOpts');
   const BL = await page.evaluate(() => ({ t: CP.bikeArt.TYPES.map(x => x[0]), c: CP.bikeArt.COLORS.length, a: CP.bikeArt.ACCS.map(x => x[0]), f: CP.bikeArt.FUNS.map(x => x[0]) }));
-  log(BL.t.length === 10 && BL.c === 14 && BL.a.length === 8 && BL.f.length === 13, 'B: 10 bike types, 14 colours, 7 extras and 12 fun things (plus None)');
+  log(BL.t.length === 10 && BL.c === 14 && BL.a.length === 8 && BL.f.length === 16, 'B: 10 bike types, 14 colours, 7 extras and 15 fun things (plus None)');
   log((await page.$$('#avOpts .th.bk button[data-k="bikeType"]')).length === 10 && (await page.$$('#avOpts button[data-k="bikeColor"]')).length === 14, 'B: the look maker shows every bike type and colour');
   let bad = [];
   const pv = () => page.evaluate(() => { const h = document.querySelector('#avPv').innerHTML; return { bike: h.includes('withbike'), bad: /NaN|undefined/.test(h) }; });
@@ -156,7 +156,9 @@ console.log('\n=== B. look maker ===');
   log(bad.length === 0, 'B: every bike colour can be picked', bad.join(','));
   log(await page.evaluate(() => document.querySelector('#avOpts button[data-k="bikeColor"][data-v="13"]').style.background.includes('gradient')), 'B: the Rainbow button shows a rainbow');
   bad = [];
-  for (const [k, arr] of [['bikeAcc', BL.a], ['bikeFun', BL.f]]) for (const v of arr) { await page.tap('#avOpts button[data-k="' + k + '"][data-s="' + v + '"]'); await page.waitForTimeout(25); if ((await page.evaluate(k => CP.profile.state().ed.look[k], k)) !== v || (await pv()).bad || !(await page.$('#avOpts button.on[data-k="' + k + '"][data-s="' + v + '"]'))) bad.push(v); }
+  const RW = await page.evaluate(() => CP.bikeArt.REWARD);
+  log(RW.length === 3 && (await page.$$('#avOpts button.lk[data-k="bikeFun"]')).length === 3, 'B: the 3 earned fun things are locked for a new rider');
+  for (const [k, arr] of [['bikeAcc', BL.a], ['bikeFun', BL.f.filter(v => RW.indexOf(v) < 0)]]) for (const v of arr) { await page.tap('#avOpts button[data-k="' + k + '"][data-s="' + v + '"]'); await page.waitForTimeout(25); if ((await page.evaluate(k => CP.profile.state().ed.look[k], k)) !== v || (await pv()).bad || !(await page.$('#avOpts button.on[data-k="' + k + '"][data-s="' + v + '"]'))) bad.push(v); }
   log(bad.length === 0, 'B: every extra and fun thing can be picked and shows which is on', bad.join(','));
   const small2 = await page.$$eval('#avOpts .th.bk button', a => a.filter(b => { const r = b.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).length); log(small2 === 0, 'B: bike buttons are at least 44 px');
   await page.tap('#avOpts button[data-k="bikeAcc"][data-s="basket"]'); await page.tap('#avOpts button[data-k="bikeFun"][data-s="pup"]'); await page.tap('#avOpts button[data-k="bikeColor"][data-v="13"]'); await page.waitForTimeout(40);

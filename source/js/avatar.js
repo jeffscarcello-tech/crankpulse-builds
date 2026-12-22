@@ -15,7 +15,9 @@ var BOY_ONLY = ['mohawk','undercut','flattop','mullet','quiff'];
 var BODIES = [['girl','Woman or girl'],['boy','Man or boy']];
 var BOY_HAIR = ['short','spiky','buzz','bald','curly','quiff','messy','afro','mohawk','undercut','sidepart','flattop','mullet','dreads','pixie','wavy'];
 var GLASS_STYLES = [['none','None'],['round','Round'],['square','Square'],['cat','Cat-eye'],['sun','Shades'],['heart','Hearts']];
-var ACC_STYLES = [['none','None'],['helmet','Helmet'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones']];
+var ACC_STYLES = [['none','None'],['helmet','Helmet'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones'],['party','Party hat'],['crown','Crown'],['viking','Viking helmet'],['wizard','Wizard hat']];
+/* earned with levels and badges (js/badges.js): never picked by Random */
+var ACC_REWARD = ['party','crown','viking','wizard'];
 var TOP_STYLES = [['jersey','Jersey'],['tee','T-shirt'],['hoodie','Hoodie']];
 var BOTTOM_STYLES = [['shorts','Shorts'],['pants','Pants'],['skirt','Skirt']];
 var HEIGHTS = [['short','Short',0.9],['average','Average',1],['tall','Tall',1.1]];
@@ -31,7 +33,7 @@ function randomLook(body) {
   var gh = HAIR_STYLES.filter(function (h) { return BOY_ONLY.indexOf(h[0]) < 0; });
   var hs = boy ? pick(BOY_HAIR) : pick(gh)[0];
   var bots = boy ? [['pants'],['shorts']] : BOTTOM_STYLES;
-  var accs = boy ? ACC_STYLES.slice(1).filter(function (a) { return a[0] !== 'bow'; }) : ACC_STYLES.slice(1);
+  var accs = ACC_STYLES.slice(1).filter(function (a) { return ACC_REWARD.indexOf(a[0]) < 0 && !(boy && a[0] === 'bow'); });
   return {
     body: boy ? 'boy' : 'girl',
     skin: rnd(SKIN.length), hairStyle: hs, hairColor: rnd(HAIRC.length), eyes: rnd(EYEC.length),
@@ -39,7 +41,7 @@ function randomLook(body) {
     top: pick(TOP_STYLES)[0], topColor: rnd(TOPC.length), bottom: pick(bots)[0], pants: rnd(PANTC.length),
     acc: Math.random() < 0.6 ? 'helmet' : Math.random() < 0.4 ? pick(accs)[0] : 'none', accColor: rnd(TOPC.length), freckles: Math.random() < 0.25, num: 1 + rnd(98),
     bikeType: CP.bikeArt ? pick(CP.bikeArt.TYPES.slice(0, -1))[0] : 'road', bikeColor: CP.bikeArt ? rnd(CP.bikeArt.COLORS.length) : 6,
-    bikeAcc: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.ACCS.slice(1))[0] : 'none', bikeFun: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.FUNS.slice(1))[0] : 'none'
+    bikeAcc: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.ACCS.slice(1))[0] : 'none', bikeFun: CP.bikeArt && Math.random() < 0.6 ? pick(CP.bikeArt.FUNS.slice(1).filter(function (f) { return CP.bikeArt.REWARD.indexOf(f[0]) < 0; }))[0] : 'none'
   };
 }
 function cloneLook(l) { return JSON.parse(JSON.stringify(l)); }
@@ -247,6 +249,20 @@ function accParts(kind, col, view) {
   if (kind === 'bow') {
     return '<g transform="translate(-22,-182) rotate(-12)">' + P('M0,0 L-17,-10 L-17,10 Z', col, 2.2) + P('M0,0 L17,-10 L17,10 Z', col, 2.2) + C(0, 0, 4.6, d, 2) + '</g>';
   }
+  if (kind === 'party') {
+    return P('M-24,-176 L2,-236 L24,-176 Z', col, 2.4) + PN('M-15,-196 L13,-190 M-6,-216 L9,-212', 'none', ' stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".85"') + C(2, -238, 7, '#ffd23f', 2) + PN('M-24,-176 L-30,-150 M24,-176 L30,-150', 'none', ' stroke="' + INK + '" stroke-width="1.6"');
+  }
+  if (kind === 'crown') {
+    return P('M-30,-172 L-33,-210 L-17,-191 L0,-216 L17,-191 L33,-210 L30,-172 Z', '#ffd23f', 2.4) + PN('M-30,-180 L30,-180', 'none', ' stroke="#d9a520" stroke-width="4"') + C(0, -190, 4.5, col, 1.8) + C(-17, -184, 3.2, col, 1.6) + C(17, -184, 3.2, col, 1.6) + C(-33, -212, 3, '#fff', 1.4) + C(0, -218, 3, '#fff', 1.4) + C(33, -212, 3, '#fff', 1.4);
+  }
+  if (kind === 'viking') {
+    return P('M-36,-168 C-52,-170 -62,-192 -56,-222 C-50,-200 -42,-190 -30,-188 Z', '#f5f0e0', 2.2) + P('M36,-168 C52,-170 62,-192 56,-222 C50,-200 42,-190 30,-188 Z', '#f5f0e0', 2.2) +
+      P('M-38,-158 C-42,-212 42,-212 38,-158 Z', '#a9b0c2', 2.4) + R(-39, -170, 78, 12, 4, col, 2.2) + PN('M0,-204 V-172', 'none', ' stroke="#7b8296" stroke-width="5" stroke-linecap="round"') + C(-24, -164, 2.4, '#e7eaf2', 0) + C(0, -164, 2.4, '#e7eaf2', 0) + C(24, -164, 2.4, '#e7eaf2', 0);
+  }
+  if (kind === 'wizard') {
+    return E(0, -168, 50, 9, col, 2.4) + P('M-34,-170 C-20,-200 -6,-232 14,-262 C14,-236 22,-200 34,-170 Z', col, 2.4) +
+      PN('M-6,-214 l2.6,5.4 5.8,.8 -4.2,4 1,5.8 -5.2,-2.8 -5.2,2.8 1,-5.8 -4.2,-4 5.8,-.8 z M14,-190 l1.8,3.6 4,.6 -2.9,2.8 .7,4 -3.6,-1.9 -3.6,1.9 .7,-4 -2.9,-2.8 4,-.6 z', '#ffd23f') + C(14, -262, 4, '#ffd23f', 1.6);
+  }
   if (kind === 'phones') {
     return PN('M-37,-150 C-38,-206 38,-206 37,-150', 'none', ' stroke="' + INK + '" stroke-width="10" stroke-linecap="round"') +
       PN('M-37,-150 C-38,-206 38,-206 37,-150', 'none', ' stroke="' + col + '" stroke-width="5.2" stroke-linecap="round"') +
@@ -448,6 +464,6 @@ function fullSVG(look, px, o) {
     av: function (name, c, look, cls) { var col = /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#9aa58e', ch = (String(name || '?').trim()[0] || '?').toUpperCase().replace(/[&<>"']/g, '');
       return '<span class="av' + (look ? ' fc' : '') + (cls ? ' ' + cls : '') + '" style="background:' + col + '">' + (look ? bustSVG(fixLook(look), 64) : ch) + '</span>'; },
     fix: fixLook, random: function (body) { return fixLook(randomLook(body)); }, def: function () { return fixLook(defaultLook()); },
-    lists: { SKIN: SKIN, HAIRC: HAIRC, EYEC: EYEC, TOPC: TOPC, PANTC: PANTC, HAIR_STYLES: HAIR_STYLES, BOY_ONLY: BOY_ONLY, BODIES: BODIES, GLASS_STYLES: GLASS_STYLES, ACC_STYLES: ACC_STYLES, TOP_STYLES: TOP_STYLES, BOTTOM_STYLES: BOTTOM_STYLES, HEIGHTS: HEIGHTS }
+    lists: { ACC_REWARD: ACC_REWARD, SKIN: SKIN, HAIRC: HAIRC, EYEC: EYEC, TOPC: TOPC, PANTC: PANTC, HAIR_STYLES: HAIR_STYLES, BOY_ONLY: BOY_ONLY, BODIES: BODIES, GLASS_STYLES: GLASS_STYLES, ACC_STYLES: ACC_STYLES, TOP_STYLES: TOP_STYLES, BOTTOM_STYLES: BOTTOM_STYLES, HEIGHTS: HEIGHTS }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

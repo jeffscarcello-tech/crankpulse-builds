@@ -6,18 +6,19 @@
   const H = { id: null, map: null, host: null };
   const pname = p => (CP.profiles[p] ? (p === 'mtb' ? 'MTB' : CP.profiles[p].name) : 'Ride');
 
-  function cleanup() { if (H.map) { H.map.destroy(); H.map = null; } }
-  function open(id) { H.id = id; }
-  function mount(el) { H.host = el; cleanup(); if (H.id) detail(el); else list(el); }
+  function cleanup() { if (H.map) { H.map.destroy(); H.map = null; } if (CP.year) CP.year.cleanup(); }
+  function open(id) { H.id = id; if (!id && CP.year) CP.year.close(); }
+  function mount(el) { H.host = el; cleanup(); if (H.id) { CP.year.close(); detail(el); } else if (CP.year.state().on) CP.year.mount(el); else list(el); }
 
   function list(el) {
     el.innerHTML = '<div class="card"><h2>Your rides</h2><p class="dim" id="hLoad">Loading…</p></div>';
     CP.riders.rides().then(rows => {
       if (!rows.length) { el.innerHTML = '<div class="card"><h2>Your rides</h2><p>No rides yet. Your finished rides show up here.</p></div>'; return; }
       let tot = 0, tt = 0; rows.forEach(r => { tot += r.dist || 0; tt += r.timer || 0; });
-      el.innerHTML = '<div class="card"><h2>All rides</h2><div class="stats2"><div class="st"><span class="lb">Rides</span><b class="big">' + rows.length + '</b></div><div class="st"><span class="lb">Distance</span><b class="big">' + U.dist(tot) + ' km</b></div><div class="st"><span class="lb">Time</span><b class="big">' + U.time(tt) + '</b></div></div></div>' +
+      el.innerHTML = '<div class="card"><h2>All rides</h2><div class="stats2"><div class="st"><span class="lb">Rides</span><b class="big">' + rows.length + '</b></div><div class="st"><span class="lb">Distance</span><b class="big">' + U.dist(tot) + ' km</b></div><div class="st"><span class="lb">Time</span><b class="big">' + U.time(tt) + '</b></div></div><button class="btn" id="hYear" style="margin-top:12px">📅 Year in review and map</button></div>' +
         '<div class="card"><h2>Rides</h2><div class="list">' + rows.map(r => '<button class="item" data-id="' + U.esc(r.id) + '"><span class="l"><b>' + U.esc(r.name || pname(r.profile) + ' ride') + '</b><small>' + U.esc(U.dateTime(r.startT)) + ' · ' + U.time(r.timer) + (r.hasGps ? ' · ' + U.speed(r.avgSpd) + ' km/h' : '') + '</small></span><span class="r">' + (r.hasGps || r.dist > 0 ? U.dist(r.dist) + ' km' : U.time(r.timer)) + '</span></button>').join('') + '</div></div>';
       [].forEach.call(el.querySelectorAll('.item[data-id]'), b => { b.onclick = () => { H.id = b.dataset.id; A().render(); }; });
+      $('#hYear').onclick = () => { CP.year.open(); A().render(); };
       [].forEach.call(el.querySelectorAll('.big'), e => A().fit(e));
     }).catch(() => { el.innerHTML = '<div class="card"><p>Could not open the ride list.</p></div>'; });
   }
@@ -37,11 +38,12 @@
         (gps ? '<div class="card"><h2>Route</h2><div class="hmap" id="hMap"></div><div class="row" style="margin-top:12px"><button class="btn" id="hRide">Ride it again</button><button class="btn" id="hSeg">Make a segment</button></div></div><div class="card"><h2>Elevation</h2><canvas class="elc hel" id="hEl"></canvas></div>' : '') +
         (laps.length > 1 ? '<div class="card"><h2>Laps</h2><div class="list">' + laps.map(l => '<div class="item"><span class="l"><b>Lap ' + l.n + '</b><small>' + U.dist(l.dist) + ' km · ' + U.time(l.timer) + (l.hrAvg != null ? ' · ' + U.int(l.hrAvg) + ' bpm' : '') + '</small></span><span class="r">' + (l.pwAvg != null ? U.int(l.pwAvg) + ' W' : l.timer > 0 ? U.speed(l.dist / (l.timer / 1000)) + ' km/h' : U.NA) + '</span></div>').join('') + '</div></div>' : '') +
         (CP.strava ? CP.strava.rideHtml(r) : '') + '<div class="card"><h2>Send this ride</h2><p class="dim" style="font-size:14px">FIT is what Garmin, Strava and TrainingPeaks read. For TrainingPeaks: tap FIT, save it, then upload it on trainingpeaks.com.</p><div class="row"><button class="btn" data-x="fit">FIT</button><button class="btn" data-x="gpx">GPX</button><button class="btn" data-x="tcx">TCX</button></div></div>' +
-        '<button class="btn bad" id="hDel">Delete this ride</button>';
+        '<button class="btn" id="hShare" style="margin-bottom:12px">🖼️ Share a picture of this ride</button><button class="btn bad" id="hDel">Delete this ride</button>';
       $('#hBack').onclick = () => { H.id = null; A().render(); };
       $('#hName').onclick = () => { A().sheet('<h3>Rename ride</h3><input class="field" id="rnIn" maxlength="60" value="' + U.esc(r.name || '') + '"><div class="row"><button class="btn" id="rnNo">Cancel</button><button class="btn pri" id="rnOk">Save</button></div>'); $('#rnNo').onclick = A().closeSheet; $('#rnOk').onclick = () => { const n = $('#rnIn').value.trim(); if (!n) return; CP.store.renameRide(r.id, n).then(() => { A().closeSheet(); A().render(); }); }; };
       if (CP.strava) CP.strava.bindRide(r);
       if ($('#hSeg')) $('#hSeg').onclick = () => CP.teams.makeSheet(r);
+      $('#hShare').onclick = () => CP.share.ride(r);
       if ($('#hRide')) $('#hRide').onclick = () => CP.routes.fromRide(r);
       [].forEach.call(el.querySelectorAll('button[data-x]'), b => { b.onclick = () => exportRide(r, b.dataset.x); });
       $('#hDel').onclick = () => { A().sheet('<h3>Delete this ride?</h3><p class="dim">It is removed from this phone and from the cloud. This cannot be undone.</p><div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn bad" id="dYes">Delete</button></div>'); $('#dNo').onclick = A().closeSheet; $('#dYes').onclick = () => { CP.sync.deleteRide(r).then(() => { A().closeSheet(); H.id = null; A().toast('Ride deleted'); A().render(); }); }; };

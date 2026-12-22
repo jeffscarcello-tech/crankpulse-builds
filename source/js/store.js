@@ -21,8 +21,11 @@
   }
   const req = r => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
   /* the small summary shown in lists (the points stay in 'rides') */
-  const metaOf = r => ({ id: r.id, name: r.name || '', profile: r.profile, startT: r.startT, endT: r.endT, timer: r.timer, dist: r.dist, avgSpd: r.avgSpd, maxSpd: r.maxSpd, asc: r.asc, desc: r.desc, kcal: r.kcal, laps: (r.laps || []).length, hasGps: (r.points || []).some(p => p.lat != null), start: (p => (p ? [p.lat, p.lon] : null))((r.points || []).find(p => p.lat != null)), sum: r.sum || null, workout: r.workout || null, workoutTest: r.workoutTest || null, indoor: !!r.indoor, who: r.who || 'me', weightKg: r.weightKg || null, sync: r.sync || null, syncAt: r.syncAt || 0 });
+  /* a small outline of the ride (80 points at most) for the all-rides map and share pictures */
+  const trace = pts => { const g = (pts || []).filter(p => p.lat != null), k = Math.max(1, Math.ceil(g.length / 80)), o = []; for (let i = 0; i < g.length; i += k) o.push([Math.round(g[i].lat * 1e4) / 1e4, Math.round(g[i].lon * 1e4) / 1e4]); if (g.length > 1 && (g.length - 1) % k) { const l = g[g.length - 1]; o.push([Math.round(l.lat * 1e4) / 1e4, Math.round(l.lon * 1e4) / 1e4]); } return o.length > 1 ? o : null; };
+  const metaOf = r => ({ id: r.id, name: r.name || '', profile: r.profile, startT: r.startT, endT: r.endT, timer: r.timer, dist: r.dist, avgSpd: r.avgSpd, maxSpd: r.maxSpd, asc: r.asc, desc: r.desc, kcal: r.kcal, laps: (r.laps || []).length, hasGps: (r.points || []).some(p => p.lat != null), start: (p => (p ? [p.lat, p.lon] : null))((r.points || []).find(p => p.lat != null)), sum: r.sum || null, workout: r.workout || null, workoutTest: r.workoutTest || null, indoor: !!r.indoor, routeName: r.routeName || null, routeDone: !!r.routeDone, trace: trace(r.points), who: r.who || 'me', weightKg: r.weightKg || null, sync: r.sync || null, syncAt: r.syncAt || 0 });
   CP.store = {
+    trace,
     open,
     putRide(r) { return tx(['rides', 'meta'], 'readwrite', t => { t.objectStore('rides').put(r); t.objectStore('meta').put(metaOf(r)); }); },
     getRide(id) { return open().then(db => req(db.transaction('rides').objectStore('rides').get(id))); },

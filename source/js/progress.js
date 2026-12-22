@@ -44,12 +44,13 @@
       ch.map(c => '<div class="gl"><div class="glh"><b>' + U.esc(c.name) + '</b><span>' + (c.done ? 'Done ✓' : fmtU(c.have, c.u, c.u === 'km' || c.u === 'h' ? 1 : 0)) + '</span></div>' + pbar(c.pct, c.done ? 'done' : '') + '</div>').join('') + '</div>';
     el.innerHTML = h;
     $('#wgSet').onclick = weeklySheet;
+    $$('[data-sw]', el).forEach(b => { b.onclick = () => { CP.ride.cfg().wkId = b.dataset.sw; A().save(); A().toast('Ready: ' + b.closest('.item').querySelector('b').textContent + '. Start your ride.', 3000); A().go('ride'); }; });
     if ($('#bgSet')) $('#bgSet').onclick = () => goalSheet(null);
     if ($('#bgEdit')) $('#bgEdit').onclick = () => goalSheet(r.goal);
     if ($('#bgDel')) $('#bgDel').onclick = () => { A().sheet('<h3>Remove this goal?</h3><p class="dim">The plan goes too. Your rides stay.</p><div class="row"><button class="btn" id="bdNo">Keep it</button><button class="btn bad" id="bdYes">Remove</button></div>'); $('#bdNo').onclick = A().closeSheet; $('#bdYes').onclick = () => { me().goal = null; A().save(); A().closeSheet(); paint(); }; };
   }
-  function ctxFor(rides) {
-    const t = now(), L = T().pmc(rides, t), p = prefs();
+  function ctxFor(rides, at) {
+    const t = at || now(), L = T().pmc(at ? rides.filter(r => r.startT < at) : rides, t), p = prefs();
     return { now: t, ctl: L.ctl, atl: L.atl, tsb: L.tsb, ftp: p.ftp, ftpAt: p.ftpAt, kg: p.weight, speed: G().recentSpeed(rides, t), week: G().weekOf(rides, t), dayOfWeek: (new Date(t).getDay() + 6) % 7 };
   }
   const STATUS = { on: ['On track', 'ok'], tight: ['Close', 'mid'], stretch: ['A stretch', 'bad'] };
@@ -63,10 +64,15 @@
     const res = g.kind === 'event' ? [['Days to go', String(left)], ['Fitness now', num(ctx.ctl)], ['Fitness needed', num(o.target)], ['Time guess', o.time ? U.time(o.time) : U.NA]]
       : [['Days to go', String(left)], ['FTP now', num(ctx.ftp) + ' W'], ['Likely by then', num(o.ftp) + ' W'], [g.kind === 'wkg' ? 'Likely W/kg' : 'Target', g.kind === 'wkg' ? num(o.wkg, 2) : g.w + ' W']];
     const maxT = Math.max(...p.weeks.map(x => x.tss), 1), done = wkLoads(rides, p.weeks);
+    const lw = G().addDays(G().weekStart(ctx.now), -7), prevP = g.set && g.set < G().weekStart(ctx.now) ? G().plan(g, ctxFor(rides, lw + 3600000)) : null;
+    /* the week's rides are set from the fitness at the start of the week, so they do not move while you ride */
+    const sesP = G().plan(g, ctxFor(rides, G().weekStart(ctx.now) + 3600000)), ses = G().sessions(g, sesP, rides, ctx.now, prevP), mine = me().id === CP.riders.cur();
     const TY = { build: 'Build', easy: 'Easier', taper: 'Lighter', goal: g.kind === 'event' ? 'Event' : 'Test' };
     return '<div class="card"><h2>Big goal</h2><div class="glh"><b class="big" style="font-size:20px">' + U.esc(goalTitle(g)) + '</b><span class="chip ' + s[1] + '">' + s[0] + '</span></div><p class="dim">' + U.esc(dateStr(g.date)) + ' · ' + o.weeks + ' week' + (o.weeks === 1 ? '' : 's') + ' of plan</p>' +
       '<div class="stats2">' + res.map(x => '<div class="st"><span class="lb">' + x[0] + '</span><b class="big">' + x[1] + '</b></div>').join('') + '</div>' +
       '<p></p><div class="glh"><b>This week: ' + TY[w.type] + '</b><span>' + num(done[w.i]) + ' of ' + num(w.tss) + ' load</span></div>' + pbar(done[w.i] / w.tss, done[w.i] >= w.tss ? 'done' : '') + '<p class="dim" style="font-size:13px">About ' + w.hours + ' hours of riding. Load counts how hard and how long you rode.</p>' +
+      '<h2 style="margin-top:14px">This week\'s rides <small class="dim">' + ses.done + ' of ' + ses.list.length + ' done</small></h2>' + (ses.back ? '<p class="dim" id="sesBack" style="font-size:14px">You missed ' + ses.missed + (ses.missed === 1 ? ' key ride' : ' key rides') + ' last week, so this week starts a step easier. No need to catch up.</p>' : '') +
+      '<div class="list" id="sesL">' + ses.list.map(x => '<div class="item ses' + (x.done ? ' done' : '') + '" data-ses="' + x.id + '"><span class="ti" aria-hidden="true">' + (x.done ? '✅' : '⬜') + '</span><span class="l"><b>' + U.esc(x.name) + '</b><small>' + U.esc(x.done ? 'Done' : x.why) + '</small></span>' + (x.wk && !x.done && mine ? '<button class="btn" data-sw="' + x.wk + '">Ride it</button>' : '') + '</div>').join('') + '</div>' +
       '<h2 style="margin-top:14px">How to get there</h2><ul class="adv">' + G().advice(g, ctx).map(a => '<li>' + U.esc(a) + '</li>').join('') + '</ul>' +
       '<h2 style="margin-top:14px">Week by week</h2><div class="wkbars" role="img" aria-label="Planned load for each week, with what you have done">' + p.weeks.map(x => '<div class="wb' + (x === w ? ' cur' : '') + '" title="' + U.esc(short(x.start) + ': ' + TY[x.type] + ', ' + x.tss + ' load') + '"><div class="wbp" style="height:' + Math.round(x.tss / maxT * 100) + '%"><i style="height:' + Math.round(Math.min(1, (done[x.i] || 0) / x.tss) * 100) + '%"></i></div><span>' + (x === w ? 'Now' : short(x.start).split(' ')[0]) + '</span></div>').join('') + '</div>' +
       '<p class="dim" style="font-size:13px">Outline: the plan. Filled: what you rode.</p><div class="row"><button class="btn bad" id="bgDel">Remove</button><button class="btn" id="bgEdit">Edit</button></div></div>';
@@ -164,7 +170,8 @@
     const xp = CP.segs.xp(rides), lv = CP.segs.level(xp);
     el.innerHTML = '<div class="card xpc"><div class="xph"><span class="lvl" aria-hidden="true">' + lv.level + '</span><div class="l"><b>Level ' + lv.level + '</b><small class="dim">' + U.int(xp) + ' XP · ' + U.int(lv.to - xp) + ' more to level ' + (lv.level + 1) + '</small></div></div>' + pbar((xp - lv.from) / (lv.to - lv.from)) + '<p class="dim" style="font-size:13px;margin:6px 0 0">XP: 10 a ride, 1 a km, 1 per 10 m climbed, 20 a workout, 50 an FTP test.</p></div>' +
       '<div class="card"><h2>Trophies</h2><p>' + got + ' of ' + list.length + ' earned. Each has six levels: ' + G().TIERS.join(', ') + '.</p></div><div class="trg">' +
-      list.map(a => '<button class="tro t' + a.tier + '" data-a="' + a.id + '"><span class="ti" aria-hidden="true">' + a.icon + '</span><b>' + U.esc(a.name) + '</b>' + (a.tierName ? '<small>' + a.tierName + '</small>' : '<small class="lk">🔒 ' + U.esc(a.how) + '</small>') + pbar(a.pct) + '<small class="tv">' + (a.next == null ? 'Top level!' : fmtU(a.v, a.u, a.d) + ' / ' + fmtU(a.next, a.u, a.d)) + '</small></button>').join('') + '</div>';
+      list.map(a => '<button class="tro t' + a.tier + '" data-a="' + a.id + '"><span class="ti" aria-hidden="true">' + a.icon + '</span><b>' + U.esc(a.name) + '</b>' + (a.tierName ? '<small>' + a.tierName + '</small>' : '<small class="lk">🔒 ' + U.esc(a.how) + '</small>') + pbar(a.pct) + '<small class="tv">' + (a.next == null ? 'Top level!' : fmtU(a.v, a.u, a.d) + ' / ' + fmtU(a.next, a.u, a.d)) + '</small></button>').join('') + '</div>' + CP.badges.html(rides);
+    CP.badges.bind(el, rides);
     $$('.tro', el).forEach(b => { b.onclick = () => { const a = list.find(x => x.id === b.dataset.a), def = G().ACH.find(x => x.id === a.id);
       A().sheet('<h3>' + a.icon + ' ' + U.esc(a.name) + '</h3><p class="dim">' + U.esc(a.how) + ': ' + fmtU(a.v, a.u, a.d) + '</p><div class="list">' + def.tiers.map((v, i) => '<div class="item"><span class="l"><b>' + G().TIERS[i] + '</b></span><span class="r">' + fmtU(v, a.u, a.d) + (a.tier > i ? ' ✓' : '') + '</span></div>').join('') + '</div><p></p><button class="btn pri" id="toOk">Done</button>');
       $('#toOk').onclick = A().closeSheet; }; });
@@ -173,9 +180,9 @@
   function afterRide(ride) {
     const r = CP.riders.get(ride.who || 'me'); if (!r) return Promise.resolve([]);
     return CP.riders.rides(r.id).then(rides => {
-      const f = G().fresh(G().achieve(rides), r.seen); r.seen = f.seen; A().save();
-      if (!f.up.length) return [];
-      A().sheet('<h3>New trophy!</h3><div class="list">' + f.up.map(a => '<div class="item"><span class="ti big" aria-hidden="true">' + a.icon + '</span><span class="l"><b>' + U.esc(a.name) + ': ' + a.tierName + '</b><small>' + U.esc(a.how) + ': ' + fmtU(a.v, a.u, a.d) + '</small></span></div>').join('') + '</div><p></p><button class="btn pri" id="ntOk">Great</button>');
+      const f = G().fresh(G().achieve(rides), r.seen), b = CP.badges.fresh(r, rides); r.seen = f.seen; A().save();
+      if (!f.up.length && !b) return [];
+      A().sheet('<h3>' + (b && b.level ? 'Level up!' : b && !f.up.length ? (b.badges.length > 1 ? 'New badges!' : 'New badge!') : 'New trophy!') + '</h3><div class="list">' + (b ? CP.badges.cheerHtml(b) : '') + f.up.map(a => '<div class="item"><span class="ti big" aria-hidden="true">' + a.icon + '</span><span class="l"><b>' + U.esc(a.name) + ': ' + a.tierName + '</b><small>' + U.esc(a.how) + ': ' + fmtU(a.v, a.u, a.d) + '</small></span></div>').join('') + '</div><p></p><button class="btn pri" id="ntOk">Great</button>');
       $('#ntOk').onclick = A().closeSheet;
       return f.up;
     }).catch(() => []);

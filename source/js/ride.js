@@ -171,7 +171,7 @@
     workoutTick(v, t); driveTrainer();
     const c = ctx(t);
     CP.coach.paintWorkout(v, R.wkAt); CP.coach.paintTrainer(v);
-    if (CP.guide) CP.guide.tick(v); if (CP.live) CP.live.tick(v); if (CP.safety && active()) CP.safety.tick(v, t); if (CP.helpers && active()) CP.helpers.tick(v, t);
+    if (CP.guide) CP.guide.tick(v); if (CP.live) CP.live.tick(v); if (CP.safety && active()) CP.safety.tick(v, t); if (CP.helpers && active()) CP.helpers.tick(v, t); if (CP.check && active() && GPS_PROFILE(R.profile)) CP.check.tick(t);
     if (active()) { if (CP.pack) CP.pack.tick(v, t); if (CP.area) CP.area.tick(v, t); if (CP.ghost) CP.ghost.tick(v); if (CP.outside && GPS_PROFILE(profile())) CP.outside.tick(v, t); }
     R.cells.forEach(cl => { const txt = cl.def.get(v, c); if (txt !== cl.txt) { cl.txt = txt; cl.vs.textContent = txt; if (txt.length !== cl.len) { cl.len = txt.length; fitCell(cl); } } });
     if (CP.radar) CP.radar.paint(t);
@@ -232,7 +232,8 @@
   /* ---------- starting, stopping, saving ---------- */
   function persist() { if (!R.rec || !active()) return; R.lastSave = now(); CP.store.putActive({ profile: profile(), who: R.who, savedAt: now(), state: R.rec.save(), wk: R.wk ? { id: R.wk.w.id, skip: R.wk.player.skip, done: R.wk.player.done, fin: !!R.wk.fin } : null }).catch(() => {}); }
   function newWorkout(id, saved) { const w = id && CP.coach.byId(id); if (!w) return null; const p = new CP.train.Player(w, S().ftp); if (saved) { p.skip = saved.skip || 0; p.done = !!saved.done; } return { w, player: p, lastI: saved ? -2 : -1, fin: !!(saved && saved.fin) }; }
-  function start() {
+  function start() { const p = S().profile; if (CP.check) CP.check.before(start2, GPS_PROFILE(p)); else start2(); }
+  function start2() {
     const p = S().profile;
     if (GPS_PROFILE(p) && R.gps.state !== 'ok') {
       A().sheet('<h3>No GPS yet</h3><p class="dim">' + U.esc(gpsText().long) + ' You can start now and the route is recorded as soon as GPS arrives.</p><div class="row"><button class="btn" id="gsNo">Wait</button><button class="btn pri" id="gsGo">Start anyway</button></div>');
@@ -244,7 +245,7 @@
     const p = S().profile; R.profile = p; beep(0);
     const pre = R.rec && R.rec.lastFix; R.rec = newRec(pre ? { lat: pre.lat, lon: pre.lon, alt: pre.alt, acc: pre.acc, t: pre.t } : null, p); R.rec.lastFix = pre || null; R.rec.profile = p;
     R.wk = newWorkout(S().wkId); R.wkAt = null; R.rng = {}; R.who = CP.riders.cur();
-    R.rec.start(now()); R.pg = 0; if (CP.radar) CP.radar.begin(); if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist();
+    R.rec.start(now()); R.pg = 0; if (CP.radar) CP.radar.begin(); if (CP.check) CP.check.begin(); if (GPS_PROFILE(p)) gpsOn(); wakeOn(); R.lastSave = 0; persist();
     extras(GPS_PROFILE(p), false); A().render();
   }
   /* the route, sharing and crash detection for this ride */
@@ -270,7 +271,7 @@
   function defaultName(rec) { const h = new Date(rec.startT || now()).getHours(); return (h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night') + ' ' + CP.profiles[profile()].name + ' ride'; }
   function finish(name, toStrava) {
     const rec = R.rec; rec.stop(now());
-    const ride = rec.ride({ id: 'r' + rec.startT, name, who: R.who || CP.riders.cur(), profile: profile(), weightKg: S().weight, build: CP.build, workout: R.wk ? R.wk.w.name : null, workoutTest: R.wk && R.wk.w.test ? R.wk.w.test : null });
+    const ride = rec.ride({ id: 'r' + rec.startT, name, who: R.who || CP.riders.cur(), profile: profile(), weightKg: S().weight, build: CP.build, workout: R.wk ? R.wk.w.name : null, workoutTest: R.wk && R.wk.w.test ? R.wk.w.test : null }, (g => (g && g.r ? { routeName: String(g.r.name || '').slice(0, 60), routeDone: !!g.done } : {}))(CP.guide.state()));
     /* time in each zone, for the Fitness page */
     const z = CP.goals.zoneSecs(ride.pws, ride.hrs, ride.ftp, ride.maxHr); ride.sum.pz = z.pz; ride.sum.hz = z.hz;
     CP.store.putRide(ride).then(() => { A().closeSheet(); end(ride.id); if (CP.strava) CP.strava.afterSave(ride, toStrava); CP.coach.afterRide(ride, () => CP.progress.afterRide(ride)); CP.sync.soon(500); }).catch(() => A().toast('Could not save the ride. Is the phone storage full?', 5000));
@@ -309,12 +310,12 @@
     return (R.recover ? recoverHtml() : '') +
       '<div class="card"><h2>Ready to ride</h2><div class="seg" id="pfSeg">' + Object.keys(CP.profiles).map(k => '<button data-p="' + k + '" aria-pressed="' + (s.profile === k) + '">' + (k === 'mtb' ? 'MTB' : CP.profiles[k].name) + '</button>').join('') + '</div>' +
       '<p class="gpsl" id="gpsLine"></p><button class="btn pri startb" id="rStart">Start ride</button></div>' +
-      '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + (CP.outside && GPS_PROFILE(profile()) ? CP.outside.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
+      (CP.tplan ? CP.tplan.banner() : '') + '<div class="card"><h2>Before you go</h2><div class="list">' + CP.routes.idleItem() + CP.live.idleItem() + (CP.care ? CP.care.idleItem() : '') + (CP.outside && GPS_PROFILE(profile()) ? CP.outside.idleItem() : '') + '</div></div>' + CP.coach.idleHtml() +
       '<p class="dim" style="font-size:13px;text-align:center">Keep CrankPulse open and the screen on while you ride. iPhone web apps stop GPS when the screen locks, so the screen stays awake for you.</p>';
   }
   function bindIdle() {
     $$('#pfSeg button').forEach(b => { b.onclick = () => { S().profile = b.dataset.p; A().save(); if (GPS_PROFILE(b.dataset.p)) gpsOn(); else gpsOff(); A().render(); }; });
-    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle(); if (CP.outside && GPS_PROFILE(profile())) CP.outside.bindIdle();
+    $('#rStart').onclick = start; bindRecover(); CP.coach.bindIdle(); CP.routes.bindIdle(); if (CP.tplan) CP.tplan.bindBanner(); CP.live.bindIdle(); if (CP.care) CP.care.bindIdle(); if (CP.outside && GPS_PROFILE(profile())) CP.outside.bindIdle();
     if (GPS_PROFILE(S().profile)) gpsOn(); else gpsOff(); paintGps();
   }
   function leave() { if (!active()) gpsOff(); }
@@ -330,7 +331,7 @@
       '<button class="item" id="rsAS"><span class="l"><b>Auto-scroll screens</b></span><span class="r">' + (s.autoScroll ? 'Every ' + s.autoScroll + ' s' : 'Off') + '</span></button>' +
       '<button class="item" id="rsRM"><span class="l"><b>Reminders</b><small>Time, distance, eat, drink, calories</small></span><span class="r">' + (rn ? rn + ' on' : 'Off') + '</span></button>' +
       '<button class="item" id="rsSD"><span class="l"><b>Sounds</b></span><span class="r">' + (s.sound ? 'On' : 'Off') + '</span></button>' +
-      (CP.helpers ? CP.helpers.items() : '') +
+      (CP.helpers ? CP.helpers.items() : '') + (CP.check ? CP.check.items() : '') +
       '<button class="item" id="rsPG"><span class="l"><b>Ride screens</b><small>Choose what each screen shows</small></span></button></div></div>';
   }
   function bindSettings() {
@@ -347,7 +348,7 @@
       $('#rmNo').onclick = A().closeSheet; $('#rmOk').onclick = () => { const o = {}; ['time', 'dist', 'eat', 'drink', 'kcal'].forEach(k => { const n = parseFloat($('#rm_' + k).value); o[k] = n > 0 ? n : 0; }); S().remind = o; A().closeSheet(); done(); };
     };
     $('#rsPG').onclick = () => editor(S().profile);
-    if (CP.helpers) CP.helpers.bindSettings();
+    if (CP.helpers) CP.helpers.bindSettings(); if (CP.check) CP.check.bindSettings();
   }
   function setPages(p, arr) { const s = S(); s.pages[p] = arr; A().save(); }
   function editor(p) {

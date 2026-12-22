@@ -58,6 +58,55 @@
     out.push(...run(lo === 5 ? 5 : hi));
     return { weeks: out, target, now: out.find(w => now >= w.start && now < addDays(w.start, 7)) || out[0] };
   }
+  /* ---------- the sessions for a week of the big-goal plan: key workouts, a long ride and easy rides, ticked from real rides.
+     When last week's key sessions were missed, this week drops back a step (easier key workout) instead of piling them on;
+     the week's load is already planned from the fitness you have now. */
+  const KEY = { event: ['sweetspot', 'tempo', 'threshold'], ftp: ['threshold', 'vo2', 'sweetspot'], wkg: ['threshold', 'vo2', 'sweetspot'] };
+  const EASIER = { threshold: 'sweetspot', vo2: 'tempo', sweetspot: 'tempo', tempo: 'endurance' };
+  const WNAME = id => { const w = CP.train && CP.train.LIB.find(x => x.id === id); return w ? w.name : id; };
+  function longKm(goal, weeks, w, rides, now) {
+    const builds = weeks.filter(x => x.type === 'build' || x.type === 'easy'), k = Math.max(0, builds.indexOf(w)), n = Math.max(1, builds.length - 1);
+    const past = rides.filter(r => r.startT > w.start - 42 * DAY && r.startT < w.start).reduce((a, r) => Math.max(a, km(r)), 0), start = Math.max(10, Math.min(past || 20, goal.km * 0.5)), top = Math.max(start, goal.km * 0.8);
+    let v = start + (top - start) * Math.min(1, k / n); if (w.type === 'easy') v *= 0.7; if (w.type === 'taper') v = Math.min(v, goal.km * 0.4);
+    return Math.max(5, Math.round(v / 5) * 5);
+  }
+  function sessions(goal, p, rides, now, prevP, loose) {
+    const w = p.now, kind = goal.kind === 'event' ? 'event' : goal.kind, keys = KEY[kind] || KEY.event, out = [];
+    const L = rides.filter(r => r.startT >= w.start && r.startT < addDays(w.start, 7));
+    /* last week, as the plan was then (only when the goal was set before last week ended) */
+    /* looking back, any workout counts as a key workout done (that week may have been stepped back itself) */
+    const missed = prevP ? sessions(goal, prevP, rides, prevP.now.start, null, true).list.filter(s => s.key && !s.done).length : 0;
+    const back = missed >= 1 && w.type === 'build';
+    const hrs = Math.max(1, w.hours);
+    if (w.type === 'build') {
+      const a = keys[w.i % 2 ? 1 : 0], b = keys[2];
+      out.push({ id: 'k1', key: true, wk: back ? EASIER[a] || a : a }); if (hrs >= 4) out.push({ id: 'k2', key: true, wk: back ? EASIER[b] || b : b });
+    } else if (w.type === 'easy') out.push({ id: 'k1', key: true, wk: 'endurance' });
+    else if (w.type === 'taper') out.push({ id: 'k1', key: true, wk: kind === 'event' ? 'tempo' : 'vo2' });
+    else out.push({ id: 'k1', key: true, wk: kind === 'event' ? 'sprints' : goal.kind === 'event' ? 'sprints' : 'ramp' });
+    if (w.type !== 'goal') {
+      if (kind === 'event') out.push({ id: 'lr', key: true, long: longKm(goal, p.weeks, w, rides, now) });
+      else out.push({ id: 'lr', key: false, longH: Math.min(3, Math.max(1.5, Math.round(hrs * 0.35 * 2) / 2)) });
+      out.push({ id: 'ez', key: false, easy: true });
+    } else if (kind === 'event') out.push({ id: 'ev', key: true, event: true });
+    /* tick from the week's rides: each ride counts for one session */
+    const used = new Set();
+    const take = f => { const r = L.find(x => !used.has(x.id) && f(x)); if (r) used.add(r.id); return r || null; };
+    out.forEach(s => {
+      let r = null;
+      if (s.wk) r = take(x => x.workout === WNAME(s.wk) || (s.wk === 'ramp' && x.workoutTest)) || take(x => !!EASIER[s.wk] && x.workout === WNAME(EASIER[s.wk])) || (loose ? take(x => !!(x.workout || x.workoutTest)) : null);   // the easier one counts too
+      else if (s.long) r = take(x => km(x) >= s.long * 0.9);
+      else if (s.longH) r = take(x => (x.timer || 0) >= s.longH * 3600000 * 0.9);
+      else if (s.event) r = take(x => km(x) >= goal.km * 0.8);
+      s.done = !!r; s.ride = r ? r.id : null;
+    });
+    out.filter(s => s.easy).forEach(s => { const r = take(x => (x.timer || 0) >= 20 * 60000); s.done = !!r; s.ride = r ? r.id : null; });
+    out.forEach(s => {
+      s.name = s.wk ? WNAME(s.wk) : s.long ? 'Long ride: ' + s.long + ' km' : s.longH ? 'Long ride: ' + s.longH + ' hours, steady' : s.event ? 'Event day: ' + (goal.name || 'your event') : 'An easy ride, any length';
+      s.why = s.wk ? (s.wk === 'endurance' ? 'Easier week: steady riding only' : s.wk === 'sprints' ? 'A short one to wake the legs up' : s.wk === 'ramp' ? 'See how far you have come' : 'The key workout this week') : s.long ? 'Builds up to the event distance' : s.longH ? 'Builds your base' : s.event ? 'Enjoy it!' : 'Rest is training too';
+    });
+    return { list: out, missed, back, done: out.filter(s => s.done).length };
+  }
   /* how it is going: fitness the plan reaches, and the result it points to */
   function outlook(goal, ctx) {
     const p = plan(goal, ctx), n = p.weeks.length, end = p.weeks[Math.max(0, n - 2)], r = { plan: p, weeks: n, target: p.target, reach: end.ctl };   // fitness going into the goal week
@@ -162,5 +211,5 @@
     return pick.map(c => Object.assign(c, { pct: clamp(c.have / c.want, 0, 1), done: c.have >= c.want }));
   }
 
-  CP.goals = { DAY, weekStart, addDays, tally, weekOf, WEEKLY, weekly, KINDS, eventCtl, ftpGain, weeksTo, targetCtl, plan, outlook, advice, recentSpeed, form, curve, zoneSecs, zonesOver, TIERS, ACH, achieve, fresh, challenges, streakDays, weekRuns };
+  CP.goals = { DAY, weekStart, addDays, tally, weekOf, WEEKLY, weekly, KINDS, eventCtl, ftpGain, weeksTo, targetCtl, plan, sessions, outlook, advice, recentSpeed, form, curve, zoneSecs, zonesOver, TIERS, ACH, achieve, fresh, challenges, streakDays, weekRuns };
 })(typeof window !== 'undefined' ? window : globalThis);

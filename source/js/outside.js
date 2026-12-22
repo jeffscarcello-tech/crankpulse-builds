@@ -124,5 +124,5 @@
   }
   const nextText = () => { const s = next(), G = CP.guide && CP.guide.state(); return s ? (KIND[s.k] || KIND.toilet)[2] + ' ' + U.dist(s.x - G.x) : U.NA; };
 
-  CP.outside = { weather, summary, rainAt, wind, windText, airText, course, idleItem, bindIdle, sheet, routeStops, routeLine, along, stopsIn, begin, tick, onMap, offMap, next, nextText, KINDS, state: () => ({ W, P }) };
+  CP.outside = { ICON, from, weather, summary, rainAt, wind, windText, airText, course, idleItem, bindIdle, sheet, routeStops, routeLine, along, stopsIn, begin, tick, onMap, offMap, next, nextText, KINDS, state: () => ({ W, P }) };
 })(typeof window !== 'undefined' ? window : globalThis);

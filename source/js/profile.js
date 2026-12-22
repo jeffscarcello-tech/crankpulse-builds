@@ -112,14 +112,17 @@
     const r = rider(), had = lookOf(r), l0 = Object.assign({}, had || CP.avatar.def());
     /* a look made before bikes, or a new one, starts with the rider's main bike from the profile */
     if (!had || !had.bikeType) l0.bikeType = CP.bikeArt.FROM_PROFILE[obj().bike] || 'road';
-    P.ed = { look: CP.avatar.fix(l0) };
+    P.ed = { look: CP.avatar.fix(l0), locks: CP.badges.allLocked() };
     paint(true);
+    /* fun items earned with levels and badges: open the ones this rider has earned */
+    CP.riders.rides(r.id).then(rs => { if (!P.ed) return; P.ed.locks = CP.badges.locks(rs); if ($('#avOpts')) paint(); }).catch(() => {});
   }
   function paint(first) {
-    const L = CP.avatar.lists, l = P.ed.look, mod = (k, v) => Object.assign({}, l, { [k]: v });
+    const L = CP.avatar.lists, l = P.ed.look, mod = (k, v) => Object.assign({}, l, { [k]: v }), lk = P.ed.locks || {};
+    const lock = (k, v) => lk[k + ':' + v] ? ' lk" data-lock="' + U.esc(lk[k + ':' + v]) + '" aria-label="' + U.esc('Locked. ' + lk[k + ':' + v]) : '';
     const sw = (k, arr) => '<div class="sw">' + arr.map((c, i) => '<button class="' + (l[k] === i ? 'on' : '') + '" style="background:' + (c[1] === 'rainbow' ? 'linear-gradient(135deg,' + CP.bikeArt.RAIN.join(',') + ')' : c[1]) + '" data-k="' + k + '" data-v="' + i + '" aria-label="' + U.esc(c[0]) + '"></button>').join('') + '</div>';
-    const th = (k, arr) => '<div class="th">' + arr.map(c => '<button class="' + (l[k] === c[0] ? 'on' : '') + '" data-k="' + k + '" data-s="' + c[0] + '">' + CP.avatar.bust(k === 'hairStyle' ? Object.assign(mod(k, c[0]), { acc: 'none' }) : mod(k, c[0]), 48) + '<span>' + U.esc(c[1]) + '</span></button>').join('') + '</div>';
-    const bk = (k, arr) => '<div class="th bk">' + arr.map(c => '<button class="' + (l[k] === c[0] ? 'on' : '') + '" data-k="' + k + '" data-s="' + c[0] + '">' + CP.bikeArt.svg(Object.assign(mod(k, c[0]), k === 'bikeAcc' ? { bikeFun: 'none' } : k === 'bikeFun' ? { bikeAcc: 'none' } : k === 'bikeType' ? { bikeAcc: 'none', bikeFun: 'none' } : {}), 68) + '<span>' + U.esc(c[1]) + '</span></button>').join('') + '</div>';
+    const th = (k, arr) => '<div class="th">' + arr.map(c => '<button class="' + (l[k] === c[0] ? 'on' : '') + lock(k, c[0]) + '" data-k="' + k + '" data-s="' + c[0] + '">' + CP.avatar.bust(k === 'hairStyle' ? Object.assign(mod(k, c[0]), { acc: 'none' }) : mod(k, c[0]), 48) + '<span>' + U.esc(c[1]) + '</span></button>').join('') + '</div>';
+    const bk = (k, arr) => '<div class="th bk">' + arr.map(c => '<button class="' + (l[k] === c[0] ? 'on' : '') + lock(k, c[0]) + '" data-k="' + k + '" data-s="' + c[0] + '">' + CP.bikeArt.svg(Object.assign(mod(k, c[0]), k === 'bikeAcc' ? { bikeFun: 'none' } : k === 'bikeFun' ? { bikeAcc: 'none' } : k === 'bikeType' ? { bikeAcc: 'none', bikeFun: 'none' } : {}), 68) + '<span>' + U.esc(c[1]) + '</span></button>').join('') + '</div>';
     const B = CP.bikeArt, hasBike = l.bikeType !== 'none';
     const tx = (k, arr) => '<div class="tx">' + arr.map(c => '<button class="' + (l[k] === c[0] ? 'on' : '') + '" data-k="' + k + '" data-s="' + c[0] + '">' + U.esc(c[1]) + '</button>').join('') + '</div>';
     const hair = l.body === 'boy' ? L.HAIR_STYLES : L.HAIR_STYLES.filter(h => L.BOY_ONLY.indexOf(h[0]) < 0);
@@ -141,11 +144,11 @@
       $('#avNo').onclick = A().closeSheet;
       $('#avRnd').onclick = () => { P.ed.look = CP.avatar.random(); paint(); };
       $('#avNone').onclick = () => { obj().look = null; A().closeSheet(); saved('Your letter is back'); };
-      $('#avOk').onclick = () => { obj().look = CP.avatar.fix(P.ed.look); A().closeSheet(); saved('Look saved'); };
+      $('#avOk').onclick = () => { const lk = P.ed.locks || {}, l = Object.assign({}, P.ed.look); ['acc', 'bikeFun'].forEach(k => { if (lk[k + ':' + l[k]]) l[k] = 'none'; }); obj().look = CP.avatar.fix(l); A().closeSheet(); saved('Look saved'); };
     }
     $('#avPv').innerHTML = CP.bikeArt.scene(l, 130);
     $('#avOpts').innerHTML = opts;
-    $$('#avOpts button[data-k]').forEach(b => { b.onclick = () => { const k = b.dataset.k; P.ed.look = CP.avatar.fix(Object.assign({}, P.ed.look, { [k]: k === 'freckles' ? b.dataset.s === 'yes' : b.dataset.v != null ? +b.dataset.v : b.dataset.s })); paint(); }; });
+    $$('#avOpts button[data-k]').forEach(b => { b.onclick = () => { if (b.dataset.lock) { A().toast('🔒 ' + b.dataset.lock); return; } const k = b.dataset.k; P.ed.look = CP.avatar.fix(Object.assign({}, P.ed.look, { [k]: k === 'freckles' ? b.dataset.s === 'yes' : b.dataset.v != null ? +b.dataset.v : b.dataset.s })); paint(); }; });
   }
 
   CP.profile = { html, mount, open, derive, age, bikeKg, lvl, estFtp, estMax, maxAuto, ftpAuto, lookOf, editLook, state: () => P, EXP, BIKES, SEX };

@@ -78,6 +78,9 @@
           setCourse(pts) { if (dead) return; if (course) { course.remove(); course = null; } if (pts && pts.length > 1) { course = L.polyline(pts.map(p => [p[0], p[1]]), { color: '#c04cff', weight: 7, opacity: 0.75, className: 'cp-course' }).addTo(map); line.bringToFront(); } },
           /* a way back to the route on roads, dashed */
           setDetour(pts) { if (dead) return; if (M._det) { M._det.remove(); M._det = null; } if (pts && pts.length > 1) { M._det = L.polyline(pts.map(p => [p[0], p[1]]), { color: '#ff9f1a', weight: 6, opacity: 0.9, dashArray: '10 8', className: 'cp-detour' }).addTo(map); line.bringToFront(); } },
+          /* many lines at once (all rides on one map) */
+          setLines(list) { if (dead) return; if (M._lines) { M._lines.remove(); M._lines = null; } if (list && list.length) { M._lines = L.polyline(list.map(l => l.map(p => [p[0], p[1]])), { color: '#ff4fa3', weight: 3, opacity: 0.8, className: 'cp-lines' }).addTo(map); } },
+          fitLines() { if (dead || !M._lines) return; const b = M._lines.getBounds(); if (b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 15, animate: false }); },
           fitCourse() { if (dead) return; if (course) { const b = course.getBounds(); if (b.isValid()) map.fitBounds(b, { padding: [24, 24], maxZoom: 16, animate: false }); } },
           fitAll(pts) { if (dead) return; if (pts && pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p[0], p[1]])), { padding: [30, 30], maxZoom: 16, animate: false }); },
           /* a set of markers by name (teammates, places, route points): [{ lat, lon, html, cls, title, tap }] */
