@@ -79,7 +79,7 @@ if (only.includes('C')) { /* C. the planned route at Start, and a finished worko
 }
 if (only.includes('D')) { /* D. iPhone Home Screen app where iOS reports the page 59 points short */
   const { page, ctx } = await open('iphone@example.com', 393, 793, () => { Object.defineProperty(navigator, 'standalone', { get: () => true }); Object.defineProperty(screen, 'height', { get: () => 852 }); });
-  log((await page.evaluate(() => document.querySelector('#app').getBoundingClientRect().height)) === 852, 'D: the app fills the whole screen, no strip under the tabs');
+  log((await page.evaluate(() => document.querySelector('#app').getBoundingClientRect().height)) === 793, 'D: the app ends where iOS stops drawing (more in iostop.test)');
   await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(100); log((await page.evaluate(() => document.querySelector('#app').getBoundingClientRect().height)) === 852, 'D: and is right when iOS reports the full height'); await ctx.close();
 }
 console.log('\n' + (checks - fails) + '/' + checks + ' checks passed' + (fails ? ', ' + fails + ' FAILED' : ''));

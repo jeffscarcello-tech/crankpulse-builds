@@ -40,7 +40,7 @@
   function show(skip) {
     if (CP.ride.active()) return A().toast('Finish your ride first');
     const one = !skip && !homeApp(), p = one ? first() : second(), w = $('#welcome'); F.on = true; behind(true);
-    w.innerHTML = '<div class="wc-box"><div class="logo"><img src="/icon.svg?v=' + CP.build + '" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div><div class="card"><h2 class="wc-title" id="wcTitle" tabindex="-1">' + p[0] + '</h2>' + p[1] + '</div>' + p[2] + '</div>';
+    w.innerHTML = '<div class="wc-box"><div class="logo"><img src="/icon.svg?v=' + CP.build + '" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div><div class="card"><h2 class="wc-title" id="wcTitle" tabindex="-1">' + p[0] + '</h2>' + p[1] + '</div>' + p[2] + '<p class="wc-note" style="text-align:center;font-size:13px">Version ' + U.esc(A().version()) + '</p></div>';
     w.classList.add('on'); w.scrollTop = 0; $('#wcTitle').focus({ preventScroll: true });
     if (one) $('#wcHere').onclick = () => show(true); else $('#wcGo').onclick = close;
   }

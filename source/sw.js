@@ -37,6 +37,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method === 'GET' && u.hostname === 'tiles.openfreemap.org') { e.respondWith(mapFetch(e, u)); return; }
   if (e.request.method === 'GET' && u.origin === location.origin && LIBF.indexOf(u.pathname + u.search) >= 0) { e.respondWith(caches.open(LIB).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; })))); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.startsWith('/admin') || u.pathname.startsWith('/strava/')) return;
+  /* /index.html is never answered from the saved copy: iOS reads the status bar setting from the page when the icon is added, so
+     there has to be an address that always shows the newest page */
+  if (u.pathname === '/index.html') return;
   /* serve this build's cached copy so the app opens with no signal; new builds arrive through the update check */
   const key = e.request.mode === 'navigate' ? '/' : e.request;
   e.respondWith(caches.open(CACHE).then(c => c.match(key).then(hit => hit || fetch(e.request).then(r => { if (r.ok && e.request.mode !== 'navigate') c.put(e.request, r.clone()); return r; }))));

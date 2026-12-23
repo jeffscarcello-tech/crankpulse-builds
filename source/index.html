@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0d0a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CrankPulse">
 <link rel="manifest" href="/manifest.webmanifest?v=__BUILD__">
 <link rel="icon" href="/icon.svg?v=__BUILD__">
@@ -20,9 +20,17 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 body{overscroll-behavior:none}
 button,input,textarea,select{font:inherit;color:inherit}
-#app{position:fixed;inset:0;height:var(--ah,auto);max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding-left:var(--sal);padding-right:var(--sar)}
-.top{flex:none;padding:calc(var(--sat) + 10px) 16px 8px;display:flex;align-items:center;gap:10px;min-height:56px}
+#app{position:fixed;inset:0;max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding-left:var(--sal);padding-right:var(--sar)}
+/* the installed app: never taller than what iOS draws, and the page itself never scrolls (js/app.js, homeFit and nudge) */
+@media screen and (display-mode:standalone),screen and (display-mode:fullscreen){html,body{height:min(100vh,calc(100dvh + env(safe-area-inset-top,0px)));overflow:hidden}}
+/* iOS blurs the top of a Home Screen app unless it finds a full-width, solid, fixed or sticky box 4px down (github.com/rexdotsh/ios-pwa-top-blur):
+   .top is that box, the whole screen wide with its contents where the app's column is; #edge is it on screens with no .top */
+.top{flex:none;position:sticky;top:0;z-index:5;background:var(--bg);margin:0 calc(50% - 50vw);padding:calc(var(--sat) + 10px) calc(50vw - 50% + 16px) 8px;display:flex;align-items:center;gap:10px;min-height:56px}
 .top h1{margin:0;font-size:min(22px,5.6vw);font-weight:900;letter-spacing:-.02em;flex:1 0 auto;white-space:nowrap}   /* the app's name always shows whole: the rider's name gives way */
+#edge{position:fixed;top:0;left:0;right:0;height:calc(var(--sat) + 12px);background:var(--bg);pointer-events:none}
+#app:has(.top)~#edge{display:none}
+/* an old icon: iOS stops drawing above the bottom of the screen, and shows the page's colour there. Match the tabs */
+:root.short:has(.tabs),:root.short:has(.tabs) body{background:var(--card)}:root.short #app{background:var(--bg)}:root.short .tabs{padding-bottom:6px}
 .top h1 b{color:var(--acc)}
 .tlogo{flex:none;width:34px;height:34px;border-radius:9px;display:block}
 .lvh h1 .tlogo{display:inline-block;width:26px;height:26px;border-radius:7px;vertical-align:-6px;margin-right:8px}
@@ -32,7 +40,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .tab svg{width:24px;height:24px}
 .tab[aria-current=true]{color:var(--acc)}
 /* first-time welcome (js/firstrun.js) */
-.welcome{display:none;position:fixed;inset:0;height:var(--ah,auto);z-index:45;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--tx);padding:calc(var(--sat) + 12px) calc(var(--sar) + 16px) calc(var(--sab) + 20px) calc(var(--sal) + 16px)}
+.welcome{display:none;position:fixed;inset:0;z-index:45;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--tx);padding:calc(var(--sat) + 12px) calc(var(--sar) + 16px) calc(var(--sab) + 20px) calc(var(--sal) + 16px)}
 .welcome.on{display:block}.wc-box{max-width:480px;margin:0 auto}
 .welcome .card .wc-title{font-size:21px;line-height:1.25;margin:0 0 10px;color:var(--tx);text-transform:none;letter-spacing:0;outline:none;text-wrap:balance}
 .welcome ol{margin:0;padding-left:26px}.welcome li{font-size:17px;line-height:1.4;margin:10px 0}.welcome li b,.wc-note b{font-weight:800}.wc-url{overflow-wrap:anywhere}
@@ -69,7 +77,7 @@ textarea.field{min-height:84px;resize:vertical}
 #banner button{border:0;border-radius:10px;background:var(--onacc);color:var(--acc);font-weight:800;min-height:40px;padding:0 14px}
 #toast{position:fixed;left:50%;bottom:calc(var(--sab) + 84px);transform:translateX(-50%);max-width:88vw;background:#000d;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600;z-index:60;display:none;text-align:center;pointer-events:none}
 #toast.top{top:calc(var(--sat) + 12px);bottom:auto}
-#sheet{position:fixed;inset:0;height:var(--ah,auto);z-index:40;background:#0009;display:none;align-items:flex-end}
+#sheet{position:fixed;inset:0;z-index:40;background:#0009;display:none;align-items:flex-end}
 #sheet>div{width:100%;max-width:720px;margin:0 auto;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column;position:relative;overflow:hidden;background:var(--card);border-radius:20px 20px 0 0}
 #sheetBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:18px 16px calc(var(--sab) + 16px)}
 #sheetBody>h3:first-child,#sheetBody>.crs>h3:first-child{padding-right:44px}
@@ -86,7 +94,7 @@ textarea.field{min-height:84px;resize:vertical}
 .tabs{padding-left:max(6px,calc((100% - 720px)/2));padding-right:max(6px,calc((100% - 720px)/2))}
 
 /* ride screen */
-.rs{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--sat) + 6px) 8px calc(var(--sab) + 8px)}
+.rs{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--sat) + 12px) 8px calc(var(--sab) + 8px)}
 .rtop{flex:none;display:flex;align-items:center;gap:8px;min-height:32px;padding:0 4px 6px}
 .rtop>*{min-width:0;white-space:nowrap}
 .gps{font-weight:800;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card2);color:var(--dim)}
@@ -119,7 +127,7 @@ textarea.field{min-height:84px;resize:vertical}
 .dots button{width:44px;height:20px;border:0;background:none;padding:0;position:relative}.dots button::before{content:'';position:absolute;left:0;right:0;top:-20px;bottom:-4px}
 .dots button::after{content:'';position:absolute;left:17px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--line)}
 .dots button[aria-current=true]::after{background:var(--acc)}
-.ralert{position:absolute;left:12px;right:12px;top:calc(var(--sat) + 44px);z-index:30;background:var(--acc);color:var(--onacc);border-radius:14px;padding:14px;font-weight:900;font-size:22px;text-align:center;box-shadow:0 6px 24px #0008}
+.ralert{position:absolute;left:12px;right:12px;top:calc(var(--sat) + 50px);z-index:30;background:var(--acc);color:var(--onacc);border-radius:14px;padding:14px;font-weight:900;font-size:22px;text-align:center;box-shadow:0 6px 24px #0008}
 .ralert[hidden]{display:none}
 .tx{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.tx button{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--line);background:var(--bg);color:var(--tx);font-weight:700;font-size:15px}.tx button[aria-pressed=true]{border-color:var(--acc);background:var(--acc);color:var(--onacc)}
 :root.saver{--bg:#000;--card:#000;--card2:#070707;--line:#1d1d1d;--tx:#b8b8b8;--dim:#6f6f6f}
@@ -133,7 +141,7 @@ textarea.field{min-height:84px;resize:vertical}
 .mixl{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--dim);margin-bottom:8px}.mixl i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .mw0{background:#2f9e44}.mw1{background:#1d7bd8}.mw2{background:#f08c00}.mw3{background:#c2255c}.mw4{background:#7048e8}.mw5{background:#868e96}
 .ms0{background:#495057}.ms1{background:#a0785a}.ms2{background:#e9c46a}.ms3{background:#2a9d8f}.ms4{background:#e76f51}.ms5{background:#adb5bd}
-.wxl .item{gap:8px}.wxl .wxi{font-size:20px}.wxl .wxt{width:42px;text-align:right;font-weight:800}.rs.hasr{padding-right:22px}.rdr{position:absolute;right:4px;width:14px;top:calc(var(--sat) + 44px);bottom:calc(var(--sab) + 96px);border-radius:7px;background:#3a3a3a;z-index:5;pointer-events:none}.rdr b{position:absolute;top:-2px;left:0;right:0;text-align:center;font-size:11px;line-height:14px;color:#fff}.rdr .rdl{position:absolute;left:0;right:0;top:16px;bottom:4px}.rdr i{position:absolute;left:2px;width:10px;height:10px;margin-top:-5px;border-radius:3px;background:#ffb020;box-shadow:0 0 0 1px #000}.rdr i.n{background:#fff;box-shadow:0 0 0 2px #000}.rdr.clear{background:#1f9d55}.rdr.cars{background:#b36b00}.rdr.near{background:#c62828}.rdr.quiet,.rdr.off{background:repeating-linear-gradient(0deg,#555 0 6px,#2a2a2a 6px 12px)}.ofbar{height:10px;border-radius:6px;background:var(--card2);overflow:hidden;margin:10px 0}.ofbar i{display:block;height:100%;width:0;background:var(--acc,#d7ff3a);transition:width .3s}
+.wxl .item{gap:8px}.wxl .wxi{font-size:20px}.wxl .wxt{width:42px;text-align:right;font-weight:800}.rs.hasr{padding-right:22px}.rdr{position:absolute;right:4px;width:14px;top:calc(var(--sat) + 50px);bottom:calc(var(--sab) + 96px);border-radius:7px;background:#3a3a3a;z-index:5;pointer-events:none}.rdr b{position:absolute;top:-2px;left:0;right:0;text-align:center;font-size:11px;line-height:14px;color:#fff}.rdr .rdl{position:absolute;left:0;right:0;top:16px;bottom:4px}.rdr i{position:absolute;left:2px;width:10px;height:10px;margin-top:-5px;border-radius:3px;background:#ffb020;box-shadow:0 0 0 1px #000}.rdr i.n{background:#fff;box-shadow:0 0 0 2px #000}.rdr.clear{background:#1f9d55}.rdr.cars{background:#b36b00}.rdr.near{background:#c62828}.rdr.quiet,.rdr.off{background:repeating-linear-gradient(0deg,#555 0 6px,#2a2a2a 6px 12px)}.ofbar{height:10px;border-radius:6px;background:var(--card2);overflow:hidden;margin:10px 0}.ofbar i{display:block;height:100%;width:0;background:var(--acc,#d7ff3a);transition:width .3s}
 .wxl .wxr{width:46px;text-align:right;font-weight:800}.wxl .wxw{width:92px;text-align:right;color:var(--dim);font-size:13px}
 .stk{flex-wrap:wrap}
 p a:not(.btn):not(.mini),.ha a:not(.btn){color:inherit;text-decoration:underline;font-weight:700}
@@ -346,7 +354,7 @@ a.mini.lk{width:auto;padding:0 12px;display:inline-flex;align-items:center;justi
 .fcin{font:700 26px ui-monospace,Menlo,monospace;letter-spacing:5px;text-transform:uppercase;text-align:center}
 .steps{padding-left:22px;margin:8px 0 12px}.steps li{margin:6px 0;line-height:1.35}
 .icr{border:1px solid var(--line);border-radius:12px;padding:8px 10px 2px;margin-bottom:10px}
-.lvw{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--sat) + 8px) calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px);gap:8px}
+.lvw{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--sat) + 12px) calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px);gap:8px}
 .lvh h1{margin:0;font-size:20px}.lvh h1 b{color:var(--acc)}.lvh h1 span{font-size:14px;color:var(--dim);font-weight:800}
 .lvn{font-size:24px;font-weight:900;white-space:nowrap;overflow:hidden}
 .lvs{font-weight:700;color:var(--dim);font-size:14px}.lvs.ok{color:var(--ok)}.lvs.bad{color:var(--bad)}
@@ -357,6 +365,7 @@ a.mini.lk{width:auto;padding:0 12px;display:inline-flex;align-items:center;justi
 </head>
 <body>
 <div id="app"></div>
+<div id="edge" aria-hidden="true"></div>
 <div id="banner"><span id="bannerTx"></span><button id="bannerGo">Update now</button></div>
 <div id="toast"></div>
 <div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="wcTitle"></div>

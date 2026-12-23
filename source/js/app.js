@@ -10,13 +10,30 @@ var $=function(s,r){return(r||document).querySelector(s)};
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
 /* ---------- theme: auto follows the phone, night is red-on-black for dark rides ---------- */
-function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.dataset.text=st.text||'';var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f3f5ee':t==='night'?'#000000':'#0b0d0a'}
+function applyTheme(){var t=st.theme;if(t==='auto')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.dataset.text=st.text||'';var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f3f5ee':t==='night'?'#000000':'#0b0d0a';nudgeSoon()}
 applyTheme();
 
-/* iPhone Home Screen app: iOS can report the page as shorter than the screen by the height of the status bar, which leaves an
-   empty strip under the tabs. When the gap is that size (upright only), use the real screen height. */
-function fullHeight(){var g=screen.height-innerHeight,up=innerHeight>innerWidth,on=navigator.standalone===true&&up&&g>=20&&g<=70;document.documentElement.style.setProperty('--ah',on?screen.height+'px':'auto')}
-fullHeight();addEventListener('resize',fullHeight);addEventListener('pageshow',fullHeight);
+/* iPhone Home Screen app. An icon added before v0.16.1 (status bar black-translucent) keeps starting short: iOS reports the page 20 to
+   70 points shorter than the screen and draws nothing below it. Class short colours that strip like the tabs. Nothing is ever laid out
+   below innerHeight. An old icon is known by its top inset: with a new one the page starts under the status bar and the inset is 0. */
+function topInset(){return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0}
+function oldIcon(){return navigator.standalone===true&&innerHeight>innerWidth&&topInset()>=20}
+function homeFit(){var g=screen.height-innerHeight,o=oldIcon(),c=document.getElementById('oldIcon');document.documentElement.classList.toggle('short',o&&g>=20&&g<=70);if(c)c.hidden=!o}
+homeFit();addEventListener('resize',homeFit);
+/* iOS picks the status bar colour from the bar at the top (see .top and #edge), but may look for it only when the page scrolls, which this
+   page never does. So make the page 2 px too tall, scroll it 1 px and put it back. #app is fixed, so nothing is seen to move. */
+var fingers=0,nudging=false;
+['touchstart','touchend','touchcancel'].forEach(function(n){document.addEventListener(n,function(e){fingers=e.touches.length},{capture:true,passive:true})});
+function nudge(){
+  var d=document.documentElement,f=document.activeElement;
+  if(nudging||fingers||document.hidden||navigator.standalone!==true||innerHeight<=innerWidth||(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))||CP.ride.state().swiping)return;
+  nudging=true;d.style.height=Math.max(innerHeight,d.offsetHeight)+2+'px';scrollTo(0,1);
+  requestAnimationFrame(function(){scrollTo(0,0);d.style.height='';nudging=false})}
+function nudgeSoon(){homeFit();setTimeout(nudge,60);setTimeout(nudge,400)}
+addEventListener('pageshow',nudgeSoon);
+document.addEventListener('visibilitychange',function(){fingers=0;if(!document.hidden)nudgeSoon()});
+/* a screen with the other kind of bar (a ride starts or ends, signing in or out) */
+(function(){var a=document.getElementById('app'),had=null;new MutationObserver(function(){var t=!!a.querySelector('.top');if(t!==had){had=t;nudgeSoon()}}).observe(a,{childList:true})})();
 
 /* ---------- small helpers ---------- */
 var toastT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.classList.toggle('top',$('#sheet').style.display==='flex');t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||2600)}
@@ -79,7 +96,7 @@ function render(){
   if(keep&&keep.s&&nm&&nm.textContent.slice(0,60)===keep.head){nm.scrollTop=keep.s;requestAnimationFrame(function(){if(nm.isConnected&&nm.scrollTop<keep.s)nm.scrollTop=keep.s})}
 }
 function signInHtml(){
-  return '<div class="main" style="padding-top:calc(var(--sat) + 8px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+
+  return '<div class="main" style="padding-top:calc(var(--sat) + 12px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+
    '<div class="card" id="siBox"><h2>Sign in</h2><label class="dim" for="siEmail">Email</label><input class="field" id="siEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com"><div class="err" id="siErr"></div><button class="btn pri" id="siGo">Email me a code</button></div>'+
    CP.family.signInCard()+'<p class="dim" style="text-align:center;font-size:13px">Version '+esc(APP.label)+' ('+esc(APP.build)+')</p></div>';
 }
@@ -143,7 +160,7 @@ function settingsHtml(){
     '<button class="item" id="sHelp"><span class="l"><b>Help & FAQ</b><small>How each part works, with answers you can search</small></span><span class="r">›</span></button>'+
     '<button class="item" id="sRep"><span class="l"><b>Report a problem</b><small>Your version and phone type are added for you</small></span></button></div></div>']
   ];
-  return '<div id="sgMenu"'+(SG?' hidden':'')+'><div class="card"><h2>Rider</h2><div class="list">'+
+  return '<div id="sgMenu"'+(SG?' hidden':'')+'>'+oldIconHtml()+'<div class="card"><h2>Rider</h2><div class="list">'+
     '<button class="item pfi" id="sProf">'+CP.avatar.av(CP.riders.name(me),me&&me.c,CP.riders.lookOf(me))+'<span class="l"><b>Profile and look</b><small>Your avatar, age, heart rate and bike</small></span><span class="r">›</span></button>'+
     '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
     '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
@@ -151,6 +168,18 @@ function settingsHtml(){
     '<button class="btn bad" id="sOut">Sign out</button></div>'+
    parts.map(function(p){return '<div data-sg="'+p[0]+'"'+(SG===p[0]?'':' hidden')+'><button class="btn" data-sgb style="margin-bottom:10px">‹ Settings</button>'+p[4]+'</div>'}).join('');
 }
+/* replacing an old Home Screen icon. Keep in step with what the backup holds: saved routes, saved maps and alerts are only on the phone */
+function oldIconHtml(){return '<div class="card" id="oldIcon"'+(oldIcon()?'':' hidden')+'><h2>Replace your Home Screen icon</h2>'+
+  '<p>This icon was added with an older CrankPulse, so the iPhone can blur the top of the screen and leave a strip at the bottom. A new icon fixes both.</p>'+
+  '<p><b>Do not remove the old icon yet.</b> Removing it can erase what is saved on this phone. Do these in order:</p><ol class="steps">'+
+  '<li>Tap <b>Open Your data</b> below. Check that <b>Ride sync</b> says <b>Rides saved to the cloud</b> with a time from just now. Then tap <b>Back up to the cloud</b>.</li>'+
+  '<li>Saved <b>routes are not in the backup</b>. To keep one, open it in <b>Ride</b>, <b>Route</b> and tap <b>Send to team</b>. You need to be in a team.</li>'+
+  '<li>In Safari, open <b style="overflow-wrap:anywhere">'+esc(location.host)+'/index.html</b>. Safari can show an old saved copy, so <b>wait 10 seconds, then reload the page</b>. Check that it says <b>Version '+esc(APP.label)+'</b> or higher: at the bottom of the page, or in Settings, App if you are signed in there. If not, wait and reload again.</li>'+
+  '<li>Only then go to the Home Screen, hold the old CrankPulse icon and remove it.</li>'+
+  '<li>Back in Safari, on that same page, tap <b>Share</b> (the square with an arrow; if you can\'t see it, tap <b>•••</b> first), then <b>Add to Home Screen</b>, then <b>Add</b>.</li>'+
+  '<li>Open CrankPulse from the new icon and sign in with <b style="overflow-wrap:anywhere">'+esc((st.user||{}).email||'the same email')+'</b>. Then <b>Settings</b>, <b>Your data</b>, <b>Restore from the cloud</b>.</li>'+
+  '<li>Set these up again: <b>Maps for no signal</b>, and <b>crash alerts</b> this phone gets for other riders (ask them for a new code). Family phones that get your alerts keep getting them.</li></ol>'+
+  '<button class="btn pri" id="oiData">Open Your data</button></div>'}
 /* open one part of Settings, or the menu with '' (the menu comes back where you left it) */
 function openPart(id){
   var m=$('#main');if(view!=='settings'||!m)return;if(!SG)sgTop=m.scrollTop;SG=id||'';
@@ -162,7 +191,7 @@ function nameSheet(){sheet('<h3>Your name</h3><p class="dim">Shown to your famil
   $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}}
 function bindSettings(){
   $('#sProf').onclick=function(){CP.profile.open(CP.riders.cur(),'settings')};
-  $('#sName').onclick=nameSheet;
+  $('#sName').onclick=nameSheet;$('#oiData').onclick=function(){openPart('data')};
   [].forEach.call(document.querySelectorAll('[data-sgo]'),function(b){b.onclick=function(){openPart(b.dataset.sgo)}});
   [].forEach.call(document.querySelectorAll('[data-sgb]'),function(b){b.onclick=function(){openPart('')}});
   [].forEach.call(document.querySelectorAll('#textSeg button'),function(b){b.onclick=function(){st.text=b.dataset.tx;save();applyTheme();render()}});
@@ -246,7 +275,7 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
   addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 setTimeout(quietUpdateCheck,2500);
 
-CP.app={st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
+CP.app={version:function(){return APP.label+' ('+APP.build+')'},st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
 CP.ble.setup(function(){return CP.ride.cfg()},save);
 if(st.token){if(!st.ownerUid&&st.user)st.ownerUid=st.user.id;CP.riders.init();CP.riders.switchTo(st.rider)}
 /* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */
