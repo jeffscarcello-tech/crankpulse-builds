@@ -256,7 +256,7 @@ var bleT;CP.ble.on(function(){clearTimeout(bleT);bleT=setTimeout(function(){if(s
 /* a LiveTrack link (/l/<id>) shows only the live map, signed in or not */
 var lvm=/^\/l\/(l[a-f0-9]{16})$/.exec(location.pathname);
 if(lvm){CP.live.viewer($('#app'),lvm[1]);return}
-render();CP.family.fromLink();if(st.token){CP.strava.fromLink();CP.strava.resume()}afterReload();CP.ride.checkRecover();CP.ble.reconnect();if(st.token)CP.routes.prep();
+render();CP.first.start(CP.family.fromLink());if(st.token){CP.strava.fromLink();CP.strava.resume()}afterReload();CP.ride.checkRecover();CP.ble.reconnect();if(st.token)CP.routes.prep();
 if(st.token)CP.sync.soon(1500);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&st.token)CP.sync.soon(1000)});addEventListener('online',function(){if(st.token)CP.sync.soon(1000)});
 window.__CP={APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};

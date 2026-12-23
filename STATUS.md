@@ -1,24 +1,24 @@
 # CrankPulse: status
 
-Last updated: Dec 22 2026 (v0.15.1 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 23 2026 (v0.16 on the test site, v0.15.1 live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261222f (v0.15.1, swiping rebuilt)** pushed Dec 22 | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261223a (v0.16, first-time welcome card)** pushed Dec 23, waiting for Jeff's yes for live | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
 | Live | https://crankpulse.shotpulse.app | **cp-20261222f (v0.15.1)** pushed Dec 22 after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261222f, v0.15.1). `live/`: the live build (the same, cp-20261222f, v0.15.1); changes go live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261223a, v0.16). `live/`: the live build (cp-20261222f, v0.15.1); changes go live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
 ## Next version numbers
-App: cp-<date><letter>, label 0.13.1 for fixes, 0.14 for new features. Loader: c12 next. Updater: u3 next (u2 installs test/ and live/).
+App: cp-<date><letter>, label 0.16.1 for fixes, 0.17 for new features. Loader: c12 next. Updater: u3 next (u2 installs test/ and live/).
 
 ## Done (Dec 20 2026)
 - Name check, Jeff chose CrankPulse.
@@ -239,3 +239,11 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 
 ## Parked ideas
 Real domain, App Store (Capacitor), Apple Health.
+
+## v0.16 first-time welcome card (Dec 23 2026, test site only; live waits for Jeff's yes), loader c11 (no server change)
+What it does (`js/firstrun.js`): someone new sees a full-screen card before signing in. In a phone browser: "First, put it on your Home Screen" with that phone's steps; on a computer: "First, put it on your phone" with the address and both phones' steps; then "Get started" (sign in, ride, while you ride, finish). From the Home Screen icon it goes straight to Get started, because an iPhone's Home Screen app shares no storage with Safari. A team invite link shows its code there with where to type it. Help has **Show the welcome card** at the bottom.
+Who never sees it: anyone signed in now or before on that phone, phones that get crash alerts, LiveTrack links, crash alerts links, links back from Strava. Never during a ride. Seen is saved only when Get started is tapped (new key `cp_welcome`). Location is asked for only after signing in.
+The small Three first steps card on the Ride tab (`js/welcome.js`) stays: it comes after signing in.
+Also: the crash alerts and Help steps for iPhone now say what to do when Share is hidden behind •••.
+Tests: `tests/browser/firstrun.test.mjs` (165 checks: iPhone and Android at 390 and 360 px, computer at 1280 px, every theme, sideways, Largest text); `app.test.mjs` taps through the card like a new person; other tests start with the card already seen (rideKit INIT).
+Not tested: the real Share steps on an iPhone (a computer cannot prove them); Jeff to follow them once.

@@ -9,7 +9,7 @@
     ['start', 'Getting started', [
       ['What is CrankPulse?', 'A bike computer on your phone for the whole family. It records your rides with GPS, shows big clear numbers while you ride, reads Bluetooth heart rate, power and speed sensors and smart trainers, follows routes with turn prompts, keeps goals and trophies, and lets family and friends ride together in teams. It can also watch for a crash and let your people know.'],
       ['How do I sign in?', 'Type your email and tap <b>Email me a code</b>. A 6-digit code arrives from CrankPulse (look in Updates or Spam if it is not in your inbox). It works for 10 minutes and 5 tries. There is no password. Up to 5 phones can be signed in to one account; signing in on a sixth signs out the oldest.'],
-      ['Put CrankPulse on the Home Screen', 'On iPhone in Safari: tap the Share button, then <b>Add to Home Screen</b>. It then opens full screen like an app and works with no signal. On Android in Chrome: the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.<br><br>On iPhone the Home Screen app and Safari keep separate storage, so sign in once in the one you will use.'],
+      ['Put CrankPulse on the Home Screen', 'On iPhone in Safari: tap <b>Share</b> (the square with an arrow; if you can\'t see it, tap <b>•••</b> first), then <b>Add to Home Screen</b>. It then opens full screen like an app and works with no signal. On Android in Chrome: the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.<br><br>On iPhone the Home Screen app and Safari keep separate storage, so sign in once in the one you will use.'],
       ['My first ride', '1. On the <b>Ride</b> tab pick <b>Road</b>, <b>MTB</b>, <b>Indoor</b> or <b>Race</b>.<br>2. Wait for the GPS pill to turn green (outside, with a clear view of the sky).<br>3. Tap <b>Start ride</b>.<br>4. Swipe left and right for more screens (numbers, map, elevation, laps).<br>5. Tap <b>Stop</b>, give the ride a name and tap <b>Save</b>. It goes to History and, when you have signal, to the cloud.', ['Go to Ride', 'ride']],
       ['Keep the screen on', 'Keep CrankPulse open and the screen on while you ride. Phone web apps lose GPS when the screen locks or you switch to another app, so CrankPulse asks the phone to keep the screen awake while a ride is running. A handlebar mount and a charger help on long rides.'],
       ['How do updates work?', 'CrankPulse updates itself. When a new version is ready you see <b>A new version is ready</b>; tap <b>Update now</b>. You can also check in Settings, App, <b>Check for updates</b>. Your version is shown there too.', ['Open Settings', 'settings', 'sUpd']]
@@ -126,7 +126,7 @@
       S.map(([id, title, qs]) => '<details class="card hsec" data-s="' + id + '"' + (H.open === id ? ' open' : '') + '><summary><h2>' + U.esc(title) + '</h2></summary><div class="hlist">' +
         qs.map((q, i) => '<details class="hq" data-k="' + id + i + '"><summary>' + U.esc(q[0]) + '</summary><div class="ha">' + q[1] + (q[2] ? '<p><button class="btn" data-go="' + q[2][1] + '"' + (q[2][2] ? ' data-el="' + q[2][2] + '"' : '') + '>' + U.esc(q[2][0]) + ' ›</button></p>' : '') + '</div></details>').join('') +
         '</div></details>').join('') +
-      '';
+      '<button class="btn" id="hpWel">Show the welcome card</button>';
   }
   function filter() {
     const q = H.q.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean); let any = 0;
@@ -139,6 +139,7 @@
   }
   function mount() {
     $('#hpBack').onclick = () => A().go(H.from || 'settings');
+    $('#hpWel').onclick = () => CP.first.show();
     const qi = $('#hpQ'); qi.oninput = () => { H.q = qi.value; filter(); };
     $$('.hsec').forEach(sec => sec.addEventListener('toggle', () => { if (sec.open && !H.q.trim()) H.open = sec.dataset.s; }));
     $$('#main [data-go]').forEach(b => { b.onclick = () => { const el = b.dataset.el; A().go(b.dataset.go, el); if (el) setTimeout(() => { const e = $('#' + el); if (e) { e.scrollIntoView({ block: 'center' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1600); } }, 120); }; });

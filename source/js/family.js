@@ -33,7 +33,7 @@
     code = cleanCode(code);
     if (!canPush()) {
       if (ios() && !homeApp()) {
-        A().sheet('<h3>Get crash alerts on this iPhone</h3><p>Alerts work in the CrankPulse Home Screen app:</p><ol class="steps"><li>Tap the Share button <b>⬆</b> at the bottom of Safari.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>CrankPulse</b> from your Home Screen.</li><li>Tap <b>Get alerts with a code</b> and type the code' + (code ? ':' : '.') + '</li></ol>' + (code ? '<div class="fcode" id="faCode">' + U.esc(code) + '</div>' : '') + '<p class="dim">The iPhone needs iOS 16.4 or newer.</p><button class="btn" id="faNo">Close</button>');
+        A().sheet('<h3>Get crash alerts on this iPhone</h3><p>Alerts work in the CrankPulse Home Screen app:</p><ol class="steps"><li>In Safari, tap <b>Share</b> (the square with an arrow). Can\'t see it? Tap <b>•••</b> first.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>CrankPulse</b> from your Home Screen.</li><li>Tap <b>Get alerts with a code</b> and type the code' + (code ? ':' : '.') + '</li></ol>' + (code ? '<div class="fcode" id="faCode">' + U.esc(code) + '</div>' : '') + '<p class="dim">The iPhone needs iOS 16.4 or newer.</p><button class="btn" id="faNo">Close</button>');
       } else A().sheet('<h3>Alerts are not possible here</h3><p class="dim">This browser cannot show notifications. On an iPhone, update to iOS 16.4 or newer and use the Home Screen app. On Android, use Chrome.</p><button class="btn" id="faNo">Close</button>');
       $('#faNo').onclick = A().closeSheet; return;
     }

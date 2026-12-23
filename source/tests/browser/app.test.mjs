@@ -37,6 +37,8 @@ for (const [name, w, h] of VIEWS) {
   const page = await ctx.newPage(); openParts(page); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await page.goto(site.url + '/', { waitUntil: 'networkidle' });
   const L = name;
+  /* a new person: the first-time welcome, both cards */
+  await layout(page, L + ' welcome 1'); await centered(page, L + ' welcome 1'); await page.tap('#wcHere'); await layout(page, L + ' welcome 2'); await centered(page, L + ' welcome 2'); await page.tap('#wcGo');
   await layout(page, L + ' sign-in'); await rowsEqual(page, L + ' sign-in'); await centered(page, L + ' sign-in');
   await page.screenshot({ path: `${SHOTS}/${L}-1-signin.png` });
   await page.fill('#siEmail', 'Test.' + name + '@example.com'); await page.tap('#siGo');
@@ -72,7 +74,7 @@ for (const [name, w, h] of VIEWS) {
 /* ---- update flow, one tab, desktop size ---- */
 {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-test-ip': '10.1.1.1' } }); const page = await ctx.newPage(); openParts(page); const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  await page.goto(site.url + '/', { waitUntil: 'networkidle' }); await page.fill('#siEmail', 'upd@example.com'); await page.tap('#siGo'); await page.waitForSelector('#siCode');
+  await page.goto(site.url + '/', { waitUntil: 'networkidle' }); await page.tap('#wcHere'); await page.tap('#wcGo'); await page.fill('#siEmail', 'upd@example.com'); await page.tap('#siGo'); await page.waitForSelector('#siCode');
   const code = (/code is (\d{6})/.exec(await page.textContent('#siBox')) || [])[1]; await page.fill('#siCode', code); await page.waitForSelector('.tabs');
   await page.waitForFunction(() => navigator.serviceWorker.controller || true); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);
   log(await page.evaluate(b => caches.keys().then(k => k.includes('crankpulse-' + b)), BUILD), 'update: service worker cache named for this build');

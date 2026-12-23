@@ -11,7 +11,7 @@ if (!/^[A-Za-z0-9._-]{3,40}$/.test(build)) throw new Error('bad build name');
 if (/['"]/.test(label)) throw new Error('no quotes in label');
 const sub = t => t.replaceAll('__BUILD__', build).replaceAll('__LABEL__', label);
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
-const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'share', 'year', 'goals', 'badges', 'riders', 'welcome', 'progress', 'segments', 'teams', 'teamplan', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'precheck', 'pack', 'area', 'ghost', 'outside','offmap','radar', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
+const MODULES = ['util', 'geo', 'gatt', 'recorder', 'export', 'training', 'store', 'fields', 'ble', 'map', 'coach', 'ride', 'history', 'share', 'year', 'goals', 'badges', 'riders', 'welcome', 'firstrun', 'progress', 'segments', 'teams', 'teamplan', 'nav', 'routes', 'guide', 'live', 'safety', 'helpers', 'precheck', 'pack', 'area', 'ghost', 'outside','offmap','radar', 'family', 'strava', 'help', 'bikeart', 'avatar', 'profile', 'care', 'app'];
 /* text size (Settings, Look): sizes up to 26px grow with --ts, which is 1 unless Large or Largest is chosen */
 const grow = t => t.replace(/font-size:(\d+(?:\.\d+)?)px/g, (m, n) => (+n <= 26 ? 'font-size:calc(' + n + 'px*var(--ts,1))' : m));
 const js = grow(MODULES.map(m => read('js/' + m + '.js')).join('\n'));
