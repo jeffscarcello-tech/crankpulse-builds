@@ -149,8 +149,8 @@ function settingsHtml(){
     '<div class="card"><h2>Your data</h2><div class="list">'+
     '<div class="item"><span class="l"><b>Signed in as</b></span><span class="r">'+esc(u.email)+'</span></div>'+
     '<div class="item"><span class="l"><b>Ride sync</b><small id="syncLine">'+esc(CP.riders.lineText())+'</small></span></div>'+
-    '<button class="item" id="sBk"><span class="l"><b>Back up to the cloud</b><small id="bkSmall">'+(st.lastBackup?'Last backup '+new Date(st.lastBackup).toLocaleString():'Not backed up yet')+'</small></span></button>'+
-    '<button class="item" id="sRs"><span class="l"><b>Restore from the cloud</b><small>Replaces this phone\'s data with your last backup</small></span></button>'+
+    '<button class="item" id="sBk"><span class="l"><b>Back up to the cloud</b><small id="bkSmall">'+esc(backupLine())+'</small></span></button>'+
+    '<button class="item" id="sRs"><span class="l"><b>Restore from the cloud</b><small>Settings, riders and routes from your last backup</small></span></button>'+
     '<button class="item" id="sFile"><span class="l"><b>Save a backup file</b></span></button>'+
     '<div class="item"><span class="l"><b>Storage used on this phone</b></span><span class="r" id="stUsed">…</span></div></div></div>'],
    ['app','📱','App','Version '+esc(APP.label)+', updates, help, problems',
@@ -168,17 +168,16 @@ function settingsHtml(){
     '<button class="btn bad" id="sOut">Sign out</button></div>'+
    parts.map(function(p){return '<div data-sg="'+p[0]+'"'+(SG===p[0]?'':' hidden')+'><button class="btn" data-sgb style="margin-bottom:10px">‹ Settings</button>'+p[4]+'</div>'}).join('');
 }
-/* replacing an old Home Screen icon. Keep in step with what the backup holds: saved routes, saved maps and alerts are only on the phone */
+/* replacing an old Home Screen icon. Keep in step with what the backup holds: saved maps and alerts are only on the phone */
 function oldIconHtml(){return '<div class="card" id="oldIcon"'+(oldIcon()?'':' hidden')+'><h2>Replace your Home Screen icon</h2>'+
   '<p>This icon was added with an older CrankPulse, so the iPhone can blur the top of the screen and leave a strip at the bottom. A new icon fixes both.</p>'+
   '<p><b>Do not remove the old icon yet.</b> Removing it can erase what is saved on this phone. Do these in order:</p><ol class="steps">'+
-  '<li>Tap <b>Open Your data</b> below. Check that <b>Ride sync</b> says <b>Rides saved to the cloud</b> with a time from just now. Then tap <b>Back up to the cloud</b>.</li>'+
-  '<li>Saved <b>routes are not in the backup</b>. To keep one, open it in <b>Ride</b>, <b>Route</b> and tap <b>Send to team</b>. You need to be in a team.</li>'+
+  '<li>Tap <b>Open Your data</b> below. Check that <b>Ride sync</b> says <b>Rides saved to the cloud</b> with a time from just now. Then tap <b>Back up to the cloud</b>. It says how many saved routes it kept.</li>'+
   '<li>In Safari, open <b style="overflow-wrap:anywhere">'+esc(location.host)+'/index.html</b>. Safari can show an old saved copy, so <b>wait 10 seconds, then reload the page</b>. Check that it says <b>Version '+esc(APP.label)+'</b> or higher: at the bottom of the page, or in Settings, App if you are signed in there. If not, wait and reload again.</li>'+
   '<li>Only then go to the Home Screen, hold the old CrankPulse icon and remove it.</li>'+
   '<li>Back in Safari, on that same page, tap <b>Share</b> (the square with an arrow; if you can\'t see it, tap <b>•••</b> first), then <b>Add to Home Screen</b>, then <b>Add</b>.</li>'+
   '<li>Open CrankPulse from the new icon and sign in with <b style="overflow-wrap:anywhere">'+esc((st.user||{}).email||'the same email')+'</b>. Then <b>Settings</b>, <b>Your data</b>, <b>Restore from the cloud</b>.</li>'+
-  '<li>Set these up again: <b>Maps for no signal</b>, and <b>crash alerts</b> this phone gets for other riders (ask them for a new code). Family phones that get your alerts keep getting them.</li></ol>'+
+  '<li>These are not in the backup, so set them up again: <b>Maps for no signal</b>, and <b>crash alerts</b> this phone gets for other riders (ask them for a new code). Family phones that get your alerts keep getting them.</li></ol>'+
   '<button class="btn pri" id="oiData">Open Your data</button></div>'}
 /* open one part of Settings, or the menu with '' (the menu comes back where you left it) */
 function openPart(id){
@@ -200,7 +199,7 @@ function bindSettings(){
   CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();CP.safety.bindSettings();CP.strava.bindSettings();
   $('#sUpd').onclick=checkButton;
   $('#sRep').onclick=reportSheet;$('#sHelp').onclick=function(){CP.help.open('settings')};
-  $('#sBk').onclick=cloudBackup;
+  $('#sBk').onclick=function(){cloudBackup()};
   $('#sRs').onclick=cloudRestore;
   $('#sFile').onclick=fileBackup;
   $('#sOut').onclick=signOut;
@@ -222,11 +221,36 @@ function signOut(){var go=function(){api('/api/auth/logout',{method:'POST'}).cat
 
 /* ---------- backup ---------- */
 function snapshot(){var s=JSON.parse(JSON.stringify(st));delete s.token;delete s.updSeen;delete s.updTo;return{app:'crankpulse',build:APP.build,at:Date.now(),state:s}}
-function cloudBackup(){api('/api/me/backup',{method:'PUT',body:JSON.stringify(snapshot())}).then(function(r){if(r.ok){st.lastBackup=r.at;save();toast('Backed up');var el=$('#bkSmall');if(el)el.textContent='Last backup '+new Date(r.at).toLocaleString()}else toast(r.error==='too_big'?'Too big to back up':'Could not back up')}).catch(function(){toast('Backup needs a connection')})}
+var MAXBK=1880000;   /* the server takes 1,900,000 characters */
+function nRoutes(n,w){return n+(w||'')+(n===1?' route':' routes')}
+function backupLine(){return !st.lastBackup?'Not backed up yet':'Last backup '+new Date(st.lastBackup).toLocaleString()+(st.lastBackupN==null?'. Back up again to include your routes':', '+nRoutes(st.lastBackupN))}
+/* settings and riders, plus the saved routes that fit in room characters. Fails if the routes cannot be read, so a good backup is never replaced by one without them */
+function fullSnapshot(room){var s=snapshot();s.routes=[];return CP.routes.toBackup(room-JSON.stringify(s).length).then(function(r){s.routes=r.list;return{snap:s,left:r.left,all:r.all}},function(){throw new Error('read')})}
+var bkBusy=false;
+/* a backup made by another phone, or before a new icon, can have routes this phone does not: ask before replacing it */
+function cloudBackup(anyway){if(bkBusy)return;bkBusy=true;var out;
+  fullSnapshot(MAXBK).then(function(o){out=o;return anyway===true?null:api('/api/me/backup')}).then(function(r){
+    if(r&&r.data&&r.at>(st.lastBackup||0)){
+      return CP.store.listRoutes().then(function(a){var n=(r.data.routes||[]).filter(function(x){return !a.some(function(o){return o.id===x.id})}).length;if(!n)return true;
+        sheet('<h3>Restore first?</h3><p>Your cloud backup from '+esc(new Date(r.at).toLocaleString())+' has '+nRoutes(n,' saved')+' that '+(n===1?'is':'are')+' not on this phone. Backing up now replaces it, and '+(n===1?'it is':'they are')+' lost.</p><button class="btn pri" id="bwRs">Restore first</button><p></p><div class="row"><button class="btn" id="bwNo">Cancel</button><button class="btn bad" id="bwGo">Back up anyway</button></div>');
+        $('#bwRs').onclick=cloudRestore;$('#bwNo').onclick=closeSheet;$('#bwGo').onclick=function(){closeSheet();cloudBackup(true)};return false})}
+    return true}).then(function(ok){if(!ok)return;
+    return api('/api/me/backup',{method:'PUT',body:JSON.stringify(out.snap)}).then(function(r){
+      if(!r.ok)return toast(r.error==='too_big'?'Too big to back up':'Could not back up');
+      var n=out.snap.routes.length;st.lastBackup=r.at;st.lastBackupN=n;save();if(!out.left.length)toast('Backed up, with '+nRoutes(n));var el=$('#bkSmall');if(el)el.textContent=backupLine();
+      if(out.left.length)leftSheet(out)})
+  }).catch(function(e){toast(e&&e.message==='read'?'Could not read the routes on this phone, so nothing was backed up':'Backup needs a connection',4000)}).then(function(){bkBusy=false})}
+function leftSheet(o){var L=o.left,m=L.slice(0,12);
+  sheet('<h3>Some routes did not fit</h3><p>Everything else is backed up, but '+L.length+' of your '+o.all+' routes did not fit:</p><p class="dim" style="overflow-wrap:anywhere">'+m.map(esc).join(', ')+(L.length>m.length?' and '+(L.length-m.length)+' more':'')+'</p><p>To keep one, open it in <b>Ride</b>, <b>Route</b> and tap <b>Send to team</b>. Or delete routes you do not need and back up again.</p><button class="btn pri" id="blOk">OK</button>');$('#blOk').onclick=closeSheet}
+/* routes that are only on this phone stay: restoring never deletes one */
 function cloudRestore(){api('/api/me/backup').then(function(r){if(r.empty)return toast('No backup yet');if(!r.data||r.data.app!=='crankpulse')return toast('Backup not recognised');
-  sheet('<h3>Restore backup?</h3><p class="dim">From '+esc(new Date(r.at).toLocaleString())+'. This replaces the data on this phone.</p><div class="row"><button class="btn" id="rsNo">Cancel</button><button class="btn pri" id="rsOk">Restore</button></div>');
-  $('#rsNo').onclick=closeSheet;$('#rsOk').onclick=function(){var keep={token:st.token,user:st.user};st=Object.assign({},r.data.state,keep);st.v=1;CP.riders.init();CP.riders.switchTo(st.rider);save();closeSheet();applyTheme();render();toast('Restored')}}).catch(function(){toast('Restore needs a connection')})}
-function fileBackup(){var blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crankpulse-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000)}
+  var rt=Array.isArray(r.data.routes)?r.data.routes:[],n=rt.length;
+  sheet('<h3>Restore backup?</h3><p class="dim">From '+esc(new Date(r.at).toLocaleString())+'. This replaces the settings and riders on this phone. '+(n?'It has '+nRoutes(n,' saved')+'. ':'It has no saved routes. ')+'Routes already on this phone stay.</p><div class="row"><button class="btn" id="rsNo">Cancel</button><button class="btn pri" id="rsOk">Restore</button></div>');
+  $('#rsNo').onclick=closeSheet;$('#rsOk').onclick=function(){$('#rsOk').disabled=true;CP.routes.fromBackup(rt).catch(function(){return{bad:n}}).then(function(q){
+    var keep={token:st.token,user:st.user,lastBackup:r.at,lastBackupN:Array.isArray(r.data.routes)?n:null};st=Object.assign({},r.data.state,keep);st.v=1;CP.riders.init();CP.riders.switchTo(st.rider);save();
+    return CP.routes.prep().then(function(){closeSheet();applyTheme();render();toast(q.bad?'Restored, but '+nRoutes(q.bad)+' could not be read':n?'Restored, with '+nRoutes(n):'Restored',q.bad?5000:0)})})}
+  }).catch(function(){toast('Restore needs a connection')})}
+function fileBackup(){fullSnapshot(Infinity).then(function(o){var blob=new Blob([JSON.stringify(o.snap)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crankpulse-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000)}).catch(function(){toast('Could not read the routes on this phone',4000)})}
 
 /* ---------- report a problem ---------- */
 function reportInfo(){return[

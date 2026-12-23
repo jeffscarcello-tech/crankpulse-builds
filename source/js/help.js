@@ -108,7 +108,7 @@
     ['data', 'Backups and changing phones', [
       ['Where are my rides kept?', 'On your phone, and in the cloud once you have signal (Settings, Your data, <b>Ride sync</b> shows when they were last saved). Up to 5,000 rides per account.'],
       ['Getting a new phone', 'Open CrankPulse on the new phone and sign in with your email. Your rides, riders, settings and teams come back by themselves. Nothing to copy.'],
-      ['Back up and restore', '<b>Back up to the cloud</b> saves this phone\'s settings and riders; <b>Restore from the cloud</b> puts your last backup back on this phone. <b>Save a backup file</b> keeps a copy you can store anywhere.', ['Open Your data', 'settings', 'sBk']],
+      ['Back up and restore', '<b>Back up to the cloud</b> saves this phone\'s settings, riders and saved routes; <b>Restore from the cloud</b> puts your last backup back on this phone, and keeps routes that are only here. Back up again after you save a new route. Maps for no signal and crash alerts for other riders are not in it. <b>Save a backup file</b> keeps a copy you can store anywhere.', ['Open Your data', 'settings', 'sBk']],
       ['iPhone and storage', 'iPhone can clear a web app\'s storage if you do not open it for about a week. Your rides are safe in the cloud once they have synced; just sign in again.']
     ]],
     ['privacy', 'Privacy and problems', [

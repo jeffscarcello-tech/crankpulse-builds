@@ -1,5 +1,5 @@
 /* CrankPulse routes: the saved routes (a GPX, TCX or FIT file from Komoot, Ride with GPS or Strava, a route drawn on the map,
-   or a past ride), a preview with the climbs, and the route for the next ride. The routes stay on this phone. */
+   or a past ride), a preview with the climbs, and the route for the next ride. The routes stay on this phone, and go along in the backup (Settings, Your data). */
 (function (root) {
   const CP = root.CP = root.CP || {};
   const U = CP.u, A = () => CP.app, N = () => CP.nav;
@@ -39,6 +39,30 @@
     return CP.store.getRoute(id).then(o => { if (!o) return null; const r = N().unpack(o); RT.cache[id] = r; return r; }).catch(() => null);
   }
   function del(id) { delete RT.cache[id]; if (S().routeId === id) { S().routeId = ''; A().save(); } return CP.store.deleteRoute(id).then(load); }
+  /* ---------- routes in the backup ---------- */
+  /* the points as small steps between whole numbers (exact: points have 6 decimals, heights 1), then packed like a ride: about 4 characters a point */
+  function squash(o) {
+    const steps = (k, m) => { let z = 0; return o.pts.map(q => { const v = Math.round(q[k] * m), d = v - z; z = v; return d; }); }, c = Object.assign({}, o);
+    delete c.pts; c.la = steps(0, 1e6); c.lo = steps(1, 1e6); c.el = o.pts.some(q => q[2] == null) ? null : steps(2, 10); return c;
+  }
+  function unsquash(c) {
+    const sum = (a, m) => { let z = 0; return a.map(d => { z += d; return z / m; }); }, la = sum(c.la, 1e6), lo = sum(c.lo, 1e6), el = c.el && sum(c.el, 10), o = Object.assign({}, c);
+    delete o.la; delete o.lo; delete o.el; o.pts = la.map((v, i) => [v, lo[i], el ? el[i] : null]);
+    if (typeof o.id !== 'string' || !o.id || o.pts.length < 2 || o.pts.some(q => !isFinite(q[0]) || !isFinite(q[1]))) throw new Error('bad route'); return o;
+  }
+  /* the picked route first, then the newest, as many as fit in room characters; left: the names of those that do not */
+  async function toBackup(room) {
+    const all = await CP.store.listRoutes(), list = [], left = [], cur = S().routeId; all.sort((x, y) => (y.id === cur) - (x.id === cur));
+    for (const o of all) { const p = await CP.sync.pack(squash(o)), it = { id: o.id, z: p.z, d: p.d }, n = JSON.stringify(it).length + 1; if (n > room) { left.push(o.name); continue; } room -= n; list.push(it); }
+    return { list, left, all: all.length };
+  }
+  /* put back the routes this phone does not have; one that is already here stays as it is */
+  async function fromBackup(list) {
+    const have = {}; let bad = 0; (await CP.store.listRoutes()).forEach(o => { have[o.id] = 1; });
+    for (const it of list || []) { if (have[it.id]) continue; try { await CP.store.putRoute(unsquash(await CP.sync.unpack(it.d, it.z))); } catch (e) { bad++; } }
+    await load(); return { bad };
+  }
+
   /* the route for the next ride (loaded ahead, so starting a ride does not wait) */
   function prep() { const id = S().routeId; if (!id) { RT.cur = null; return Promise.resolve(null); } return get(id).then(r => { RT.cur = r && r.id === S().routeId ? r : null; if (!r) { S().routeId = ''; A().save(); } return RT.cur; }); }
   const chosen = () => (RT.cur && RT.cur.id === S().routeId ? RT.cur : null);
@@ -286,5 +310,5 @@
     if (S().routeId && !chosen()) prep().then(r => { if (r && $('#rtPick')) $('#rtPick').outerHTML = idleItem(), bindIdle(); });
   }
 
-  CP.routes = { load, save, get, del, prep, chosen, choose, densify, reverse, profileSvg, legend, climbList, climbBar, climbName, html, mount, cleanup, fromRide, idleItem, bindIdle, ends, state: () => RT, importFile, roadCall, road: RD };
+  CP.routes = { toBackup, fromBackup, load, save, get, del, prep, chosen, choose, densify, reverse, profileSvg, legend, climbList, climbBar, climbName, html, mount, cleanup, fromRide, idleItem, bindIdle, ends, state: () => RT, importFile, roadCall, road: RD };
 })(typeof window !== 'undefined' ? window : globalThis);

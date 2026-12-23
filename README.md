@@ -23,6 +23,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 22 2026, cp-20261221l (v0.11), loader c8: keep the group together, riding area for kids, race your best time, weather and wind, toilets/water/playgrounds along the way, easy routes and what the way is like. Test site.
 - Dec 22 2026, cp-20261222a (v0.12), loader c9: maps for no signal (OpenFreeMap through MapLibre, saved per route or around you, within OpenFreeMap's limits), Simple map fallback. Live Dec 22.
 - Dec 22 2026, cp-20261222b (v0.13), loader c9: bike radar (Garmin Varia and compatible: strip, beep, voice, fields) and gears from speed and cadence. Live Dec 22.
+- Dec 23 2026, cp-20261223c (v0.16.2): saved routes are in the backup, and Back up warns before replacing a backup that has routes this phone does not. Test site only so far.
 - Dec 23 2026, cp-20261223b (v0.16.1): iPhone Home Screen app: the top bar is no longer blurred (needs a new icon) and the tabs are no longer cut off; Settings says how to replace an old icon safely. Test site only so far.
 - Dec 23 2026, cp-20261223a (v0.16): a welcome card for new people: how to put CrankPulse on the Home Screen, then how to get started. Test site only so far.
 - Dec 22 2026, cp-20261222f (v0.15.1): swiping between ride screens rebuilt; a thumb resting on the screen no longer blocks it.
