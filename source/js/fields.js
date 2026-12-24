@@ -23,6 +23,7 @@
     { id: 'sunrise', name: 'Sunrise', unit: '', get: (v, c) => c.sun && c.sun.rise ? U.clock(c.sun.rise.getTime()) : NA },
     { id: 'sunset', name: 'Sunset', unit: '', get: (v, c) => c.sun && c.sun.set ? U.clock(c.sun.set.getTime()) : NA },
     { id: 'battery', name: 'Battery', unit: '%', get: (v, c) => c.battery == null ? NA : String(Math.round(c.battery * 100)) },
+    { id: 'ebBatt', name: 'E-bike battery', unit: '%', get: () => { const b = CP.ble ? CP.ble.ebikeBatt() : null; return b == null ? NA : String(b); } },
     { id: 'toStart', name: 'Distance to start', unit: 'km', get: (v, c) => c.home && c.home.d != null ? U.dist(c.home.d) : NA },
     { id: 'leaveBy', name: 'Head home by', unit: '', get: (v, c) => c.home && c.home.leave != null ? U.clock(c.home.leave) : NA },
     { id: 'wind', name: 'Wind', unit: 'km/h', get: () => (CP.outside ? CP.outside.windText(CP.ride.state().rec) : NA) },

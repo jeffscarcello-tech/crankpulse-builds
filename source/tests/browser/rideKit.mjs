@@ -134,12 +134,13 @@ export const BT_INIT = () => {
   function Dev(id, name, svcs, batt) {
     this.id = id; this.name = name; this.svcs = svcs; this.batt = batt; this.l = []; this.chr = {}; const d = this;
     this.gatt = { connected: false, connect: async () => { if (bt.refuse[id]) throw new Error('connect failed'); d.gatt.connected = true; bt.log.push('connect ' + id); return srv; }, disconnect: () => { d.gatt.connected = false; } };
-    const srv = { getPrimaryService: async u => { if (!svcs.includes(u) && u !== S.batt) throw new Error('no service'); return { getCharacteristic: async c => d.chr[c] || (d.chr[c] = new Chr(d, c)) }; } };
+    const srv = { getPrimaryService: async u => { if (!svcs.includes(u) && (u !== S.batt || svcs.includes('none'))) throw new Error('no service'); return { getCharacteristic: async c => d.chr[c] || (d.chr[c] = new Chr(d, c)) }; } };
   }
   Dev.prototype.addEventListener = function (n, f) { this.l.push(f); };
   Dev.prototype.removeEventListener = function (n, f) { this.l = this.l.filter(x => x !== f); };
   Dev.prototype.drop = function () { this.gatt.connected = false; this.l.forEach(f => f({})); };
-  bt.devs = { strap: new Dev('strap', 'TICKR 1234', [S.hr], 87), pm: new Dev('pm', 'Assioma 55', [S.cp], 64), rpm: new Dev('rpm', 'RPM Speed', [S.csc], 91), kickr: new Dev('kickr', 'KICKR CORE 9F', [S.ftms, S.cp], 100), varia: new Dev('varia', 'RTL515 0123', [S.radar], 76) };
+  bt.devs = { strap: new Dev('strap', 'TICKR 1234', [S.hr], 87), pm: new Dev('pm', 'Assioma 55', [S.cp], 64), rpm: new Dev('rpm', 'RPM Speed', [S.csc], 91), kickr: new Dev('kickr', 'KICKR CORE 9F', [S.ftms, S.cp], 100), varia: new Dev('varia', 'RTL515 0123', [S.radar], 76),
+    eb: new Dev('eb', 'Turbo 9', [S.cp, S.csc], 58), ebB: new Dev('ebB', 'City E', [], 58), ebX: new Dev('ebX', 'Closed E', ['none'], 58) };   /* e-bikes: all signals, only the battery, nothing */
   /* the radar: bt.cars = [{ vid, d }] (vid 0x80+); bt.radarRaw = bytes to send instead; nothing sent while bt.quiet.varia */
   bt.cars = []; let seq = 0;
   const pick = svc => ({ 0x180d: 'strap', 0x1818: 'pm', 0x1816: 'rpm', 0x1826: 'kickr', [S.radar]: 'varia' }[svc]);
@@ -149,6 +150,7 @@ export const BT_INIT = () => {
     const D = bt.devs, s = sec || 1; T += s;
     if (D.strap.gatt.connected && !bt.quiet.strap) D.strap.chr[0x2a37] && D.strap.chr[0x2a37].send([0x00, bt.hr]);
     if (D.pm.gatt.connected && !bt.quiet.pm && D.pm.chr[0x2a63]) { const [C, ct] = ev(bt.cad / 60); D.pm.chr[0x2a63].send([0x23, 0x00, bt.pwr & 255, bt.pwr >> 8, bt.bal * 2, C & 255, (C >> 8) & 255, ct & 255, ct >> 8]); }
+    if (D.eb.gatt.connected) { const w = bt.ebPwr || bt.pwr, [C, ct] = ev(bt.cad / 60), [W, wt] = ev(bt.wheelRps); if (D.eb.chr[0x2a63]) D.eb.chr[0x2a63].send([0x20, 0x00, w & 255, w >> 8, (C + 500) & 255, ((C + 500) >> 8) & 255, ct & 255, ct >> 8]); if (D.eb.chr[0x2a5b]) D.eb.chr[0x2a5b].send([0x01, W & 255, (W >> 8) & 255, 0, 0, wt & 255, wt >> 8]); }
     if (D.rpm.gatt.connected && !bt.quiet.rpm && D.rpm.chr[0x2a5b]) { const [W, wt] = ev(bt.wheelRps), [C, ct] = ev(bt.cad / 60); D.rpm.chr[0x2a5b].send([0x03, W & 255, (W >> 8) & 255, (W >> 16) & 255, W >>> 24, wt & 255, wt >> 8, C & 255, (C >> 8) & 255, ct & 255, ct >> 8]); }
     if (D.varia.gatt.connected && !bt.quiet.varia && D.varia.chr[RCARS]) { const c = D.varia.chr[RCARS]; if (bt.radarRaw) { c.send(bt.radarRaw); bt.radarRaw = null; } else if (!bt.cars.length) c.send([0x02]); else c.send([seq++ & 255].concat(...bt.cars.map(x => [x.vid, x.d, 0]))); }
     if (D.kickr.gatt.connected && !bt.quiet.kickr && D.kickr.chr[0x2ad2]) {
@@ -158,7 +160,7 @@ export const BT_INIT = () => {
   };
   bt.known = JSON.parse(localStorage.getItem('__btKnown') || '[]'); bt.allowKnown = !localStorage.getItem('__btNoKnown');
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: {
-    requestDevice: async o => { const svc = o.filters[0].services[0]; bt.requests.push(svc); if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } return bt.devs[pick(svc)]; },
+    requestDevice: async o => { const svc = o.acceptAllDevices ? 'all' : o.filters[0].services[0]; bt.requests.push(svc); if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } return bt.devs[svc === 'all' ? bt.ebike : pick(svc)]; },
     getDevices: async () => (bt.allowKnown ? (bt.known || []).map(id => bt.devs[id]) : [])
   } });
 };

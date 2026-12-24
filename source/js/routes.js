@@ -30,15 +30,17 @@
   function save(r) {
     return (RT.list ? Promise.resolve(RT.list) : load()).then(a => {
       if (a.length >= MAX && !a.some(x => x.id === r.id)) throw new Error('full');
-      RT.cache[r.id] = r; return CP.store.putRoute(rec(r));
-    }).then(load).then(() => r);
+      RT.cache[r.id] = r; kept([r.id]); return CP.store.putRoute(rec(r));
+    }).then(load).then(() => { A().autoSoon(); }).then(() => r);
   }
   function get(id) {
     if (!id) return Promise.resolve(null);
     if (RT.cache[id]) return Promise.resolve(RT.cache[id]);
     return CP.store.getRoute(id).then(o => { if (!o) return null; const r = N().unpack(o); RT.cache[id] = r; return r; }).catch(() => null);
   }
-  function del(id) { delete RT.cache[id]; if (S().routeId === id) { S().routeId = ''; A().save(); } return CP.store.deleteRoute(id).then(load); }
+  /* routes deleted on this phone: the backup drops these, and keeps any other route it has that is not here (another phone's) */
+  function kept(ids) { const s = A().st(); if (s.rtGone && s.rtGone.some(x => ids.indexOf(x) >= 0)) { s.rtGone = s.rtGone.filter(x => ids.indexOf(x) < 0); A().save(); } }
+  function del(id) { delete RT.cache[id]; const s = A().st(); s.rtGone = (s.rtGone || []).filter(x => x !== id).concat([id]).slice(-300); A().save(); if (S().routeId === id) { S().routeId = ''; A().save(); } return CP.store.deleteRoute(id).then(load); }
   /* ---------- routes in the backup ---------- */
   /* the points as small steps between whole numbers (exact: points have 6 decimals, heights 1), then packed like a ride: about 4 characters a point */
   function squash(o) {
@@ -51,9 +53,10 @@
     if (typeof o.id !== 'string' || !o.id || o.pts.length < 2 || o.pts.some(q => !isFinite(q[0]) || !isFinite(q[1]))) throw new Error('bad route'); return o;
   }
   /* the picked route first, then the newest, as many as fit in room characters; left: the names of those that do not */
-  async function toBackup(room) {
+  async function toBackup(room, old) {
     const all = await CP.store.listRoutes(), list = [], left = [], cur = S().routeId; all.sort((x, y) => (y.id === cur) - (x.id === cur));
     for (const o of all) { const p = await CP.sync.pack(squash(o)), it = { id: o.id, z: p.z, d: p.d }, n = JSON.stringify(it).length + 1; if (n > room) { left.push(o.name); continue; } room -= n; list.push(it); }
+    const gone = A().st().rtGone || []; for (const it of old || []) { if (!it || !it.id || all.some(o => o.id === it.id) || gone.indexOf(it.id) >= 0) continue; const n = JSON.stringify(it).length + 1; if (n <= room) { room -= n; list.push(it); } }
     return { list, left, all: all.length };
   }
   /* put back the routes this phone does not have; one that is already here stays as it is */
@@ -310,5 +313,5 @@
     if (S().routeId && !chosen()) prep().then(r => { if (r && $('#rtPick')) $('#rtPick').outerHTML = idleItem(), bindIdle(); });
   }
 
-  CP.routes = { toBackup, fromBackup, load, save, get, del, prep, chosen, choose, densify, reverse, profileSvg, legend, climbList, climbBar, climbName, html, mount, cleanup, fromRide, idleItem, bindIdle, ends, state: () => RT, importFile, roadCall, road: RD };
+  CP.routes = { toBackup, fromBackup, kept, load, save, get, del, prep, chosen, choose, densify, reverse, profileSvg, legend, climbList, climbBar, climbName, html, mount, cleanup, fromRide, idleItem, bindIdle, ends, state: () => RT, importFile, roadCall, road: RD };
 })(typeof window !== 'undefined' ? window : globalThis);

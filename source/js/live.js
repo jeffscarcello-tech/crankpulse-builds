@@ -244,10 +244,10 @@
     const get = () => {
       const q = V.gen == null ? '' : '?from=' + V.n + '&gen=' + V.gen;
       fetch('/api/live/' + id + q, { cache: 'no-store', headers: st().token ? { Authorization: 'Bearer ' + st().token } : {} }).then(r => r.json().then(j => { j._status = r.status; return j; })).then(j => {
-        if (j._status === 404) { $('#lvN').textContent = 'This LiveTrack link is not right, or it has ended.'; $('#lvS').textContent = 'Links stop working 3 days after the ride.'; return; }
+        if (j._status === 404) { $('#lvN').textContent = 'This LiveTrack link is not right, or it has ended.'; $('#lvN').className = 'lvn msg'; $('#lvS').textContent = 'Links stop working 3 days after the ride.'; return; }
         if (!j.id) throw new Error();
         if (j.from === 0) V.pts = j.pts; else V.pts = V.pts.concat(j.pts); V.gen = j.gen; V.n = j.n; V.last = j;
-        $('#lvN').textContent = j.name || 'Rider';
+        $('#lvN').textContent = j.name || 'Rider'; $('#lvN').className = 'lvn';
         const s = j.s || {}, live = !j.ended && j.now - j.upd < 5 * 60000;
         const ss = $('#lvS'); ss.textContent = j.ended ? 'Ride ended ' + ago(j.now - j.ended) : (live ? '● Riding now · updated ' + ago(j.now - j.upd) : 'No update for ' + ago(j.now - j.upd).replace(' ago', '') + '. The phone may have no signal.'); ss.className = 'lvs ' + (j.ended ? '' : live ? 'ok' : 'bad');
         $('#lvG').innerHTML = '<div class="stats2">' + cell('Distance', U.dist(s.dist) + ' km') + cell('Ride time', U.time(s.timer)) + cell('Speed', U.speed(s.spd) + ' km/h') + cell('Climbed', U.int(s.asc) + ' m') + (s.hr != null ? cell('Heart rate', U.int(s.hr) + ' bpm') : '') + (s.pwr != null ? cell('Power', U.int(s.pwr) + ' W') : '') + (s.bat != null ? cell('Phone battery', U.int(s.bat) + '%') : '') + cell('Started', U.clock(j.started)) + '</div>';

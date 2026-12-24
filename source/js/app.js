@@ -5,7 +5,7 @@ var CP=window.CP;CP.build=APP.build;
 var KEY='cp_state';
 var st=load();
 function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)return s}catch(e){}return{v:1,token:null,user:null,theme:'auto',updSeen:null,updTo:null,lastBackup:null}}
-function save(){try{if(CP.app&&st.riders)CP.riders.stash()}catch(e){}try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+function save(){try{if(CP.app&&st.riders)CP.riders.stash()}catch(e){}try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}autoSoon()}
 var $=function(s,r){return(r||document).querySelector(s)};
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
@@ -210,36 +210,55 @@ function bindSettings(){
 /* a different account on this phone: the last account's rides and riders leave this phone (they are in its cloud) */
 function signedIn(r){var prev=st.ownerUid;st.token=r.token;st.user=r.user;
   var wipe=prev&&prev!==r.user.id?CP.store.clearAll().catch(function(){}):Promise.resolve();
-  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;st.wel=null;st.segScan={};delete st.ride}
+  return wipe.then(function(){if(prev&&prev!==r.user.id){st.riders=null;st.rider='me';st.dels=[];st.gone=[];st.lastSync=null;st.wel=null;st.segScan={};delete st.ride;st.lastBackup=null;st.lastBackupN=null;st.lastBackupLeft=0;st.bkWait=null;st.bkSig=null;st.rtGone=[]}
     CP.teams.reset();
     st.ownerUid=r.user.id;CP.riders.init();save()})}
 function signOut(){var go=function(){api('/api/auth/logout',{method:'POST'}).catch(function(){});
     CP.riders.list().forEach(function(x){if(x.link&&x.link.tok){x.link.tok=null;x.link.lost=true}});
     st.token=null;st.user=null;CP.teams.reset();save();render()};
   /* save the rides to the cloud first when we can */
-  if(navigator.onLine){toast('Saving rides first…');Promise.race([CP.sync.run(),new Promise(function(ok){setTimeout(ok,8000)})]).then(go,go)}else go()}
+  if(navigator.onLine){toast('Saving first…');Promise.race([CP.sync.run().then(autoBackup),new Promise(function(ok){setTimeout(ok,8000)})]).then(go,go)}else go()}
 
 /* ---------- backup ---------- */
-function snapshot(){var s=JSON.parse(JSON.stringify(st));delete s.token;delete s.updSeen;delete s.updTo;return{app:'crankpulse',build:APP.build,at:Date.now(),state:s}}
+function snapshot(){var s=JSON.parse(JSON.stringify(st));delete s.token;delete s.bkSig;delete s.bkWait;delete s.updSeen;delete s.updTo;return{app:'crankpulse',build:APP.build,at:Date.now(),state:s}}
 var MAXBK=1880000;   /* the server takes 1,900,000 characters */
 function nRoutes(n,w){return n+(w||'')+(n===1?' route':' routes')}
-function backupLine(){return !st.lastBackup?'Not backed up yet':'Last backup '+new Date(st.lastBackup).toLocaleString()+(st.lastBackupN==null?'. Back up again to include your routes':', '+nRoutes(st.lastBackupN))}
+function backupLine(){return st.bkWait?'Your account has a backup from '+new Date(st.bkWait).toLocaleString()+'. Restore it first, or tap here to replace it':!st.lastBackup?'Happens by itself. Not backed up yet':'Happens by itself. Last backup '+new Date(st.lastBackup).toLocaleString()+(st.lastBackupN==null?'. Back up again to include your routes':', '+nRoutes(st.lastBackupN)+(st.lastBackupLeft?'. '+nRoutes(st.lastBackupLeft)+' did not fit':''))}
 /* settings and riders, plus the saved routes that fit in room characters. Fails if the routes cannot be read, so a good backup is never replaced by one without them */
-function fullSnapshot(room){var s=snapshot();s.routes=[];return CP.routes.toBackup(room-JSON.stringify(s).length).then(function(r){s.routes=r.list;return{snap:s,left:r.left,all:r.all}},function(){throw new Error('read')})}
-var bkBusy=false;
-/* a backup made by another phone, or before a new icon, can have routes this phone does not: ask before replacing it */
-function cloudBackup(anyway){if(bkBusy)return;bkBusy=true;var out;
-  fullSnapshot(MAXBK).then(function(o){out=o;return anyway===true?null:api('/api/me/backup')}).then(function(r){
-    if(r&&r.data&&r.at>(st.lastBackup||0)){
-      return CP.store.listRoutes().then(function(a){var n=(r.data.routes||[]).filter(function(x){return !a.some(function(o){return o.id===x.id})}).length;if(!n)return true;
+function fullSnapshot(room,old){var s=snapshot();s.routes=[];return CP.routes.toBackup(room-JSON.stringify(s).length,old).then(function(r){s.routes=r.list;return{snap:s,left:r.left,all:r.all}},function(){throw new Error('read')})}
+var bkBusy=false,bkNext=null,autoT=null,autoAt=0;
+function bkFree(){bkBusy=false;var n=bkNext;bkNext=null;if(n)cloudBackup(n[0])}
+/* what the last backup held, without the parts that change by themselves, so nothing is sent when nothing changed */
+var BKSKIP=['lastBackup','lastBackupN','lastBackupLeft','lastSync','live','liveEnd','places','segScan','wel','joinCode','updTries'];
+function bkSig(){var s=snapshot().state;BKSKIP.forEach(function(k){delete s[k]});(s.riders||[]).forEach(function(x){delete x.at});return CP.store.listRoutes().catch(function(){throw new Error('read')}).then(function(a){
+  var t=JSON.stringify(s,function(k,v){return k.charAt(0)==='_'?undefined:v})+a.map(function(o){return o.id+':'+o.at+':'+o.name+':'+o.len}).sort().join(),h=5381,g=52711,i;for(i=0;i<t.length;i++){h=(h*33^t.charCodeAt(i))|0;g=(g*31+t.charCodeAt(i))|0}return h+'.'+g+'.'+t.length})}
+function bkDone(at,n,left,sig){st.lastBackup=at;st.lastBackupN=n;st.lastBackupLeft=left||0;st.bkWait=null;st.bkSig=sig;save();paintBk()}
+function paintBk(){var el=$('#bkSmall');if(el)el.textContent=backupLine()}
+/* the automatic backup: a little after a change, never during a ride. A phone that never backed up or restored (a new icon, a new
+   phone) does not replace a backup that is already there: Settings says to restore it first. */
+function autoSoon(ms){if(!st.token||autoT)return;autoT=setTimeout(function(){autoT=null;var w=autoAt+60000-Date.now();if(w>0)return autoSoon(w);autoBackup()},ms||6000)}
+function autoBackup(){
+  if(bkBusy||!st.token||!navigator.onLine||CP.ride.active())return Promise.resolve(false);bkBusy=true;var sig,tok=st.token,old;
+  return bkSig().then(function(g){sig=g;if(g===st.bkSig&&st.lastBackup)return false;autoAt=Date.now();
+    return api('/api/me/backup').then(function(r){if(r._status!==200)throw new Error('server');
+      if(r.data&&!st.lastBackup){if(st.bkWait!==r.at){st.bkWait=r.at;save();paintBk()}return false}
+      old=r.data&&r.data.routes;return fullSnapshot(MAXBK,old).then(function(o){if(st.token!==tok)return false;
+        return api('/api/me/backup',{method:'PUT',body:JSON.stringify(o.snap)}).then(function(q){if(!q.ok)throw new Error('server');if(st.token===tok)bkDone(q.at,o.snap.routes.length,o.left.length,sig);return true})})})
+  }).catch(function(){autoSoon(300000);return false}).then(function(v){bkFree();return v})}
+/* Back up tapped. A backup made by another phone, or before a new icon, can have routes this phone does not: ask before replacing it */
+function cloudBackup(anyway){if(bkBusy){bkNext=[anyway];return}bkBusy=true;var out,sig;
+  bkSig().then(function(g){sig=g;return api('/api/me/backup')}).then(function(r){
+    if(r._status!==200)throw new Error('server');
+    var old=r.data&&r.data.routes||[],ask=anyway!==true&&r.data&&r.at>(st.lastBackup||0)&&!st.lastBackup;
+    return CP.store.listRoutes().catch(function(){throw new Error('read')}).then(function(a){
+      var n=old.filter(function(x){return !a.some(function(o){return o.id===x.id})}).length;
+      if(ask&&n){
         sheet('<h3>Restore first?</h3><p>Your cloud backup from '+esc(new Date(r.at).toLocaleString())+' has '+nRoutes(n,' saved')+' that '+(n===1?'is':'are')+' not on this phone. Backing up now replaces it, and '+(n===1?'it is':'they are')+' lost.</p><button class="btn pri" id="bwRs">Restore first</button><p></p><div class="row"><button class="btn" id="bwNo">Cancel</button><button class="btn bad" id="bwGo">Back up anyway</button></div>');
-        $('#bwRs').onclick=cloudRestore;$('#bwNo').onclick=closeSheet;$('#bwGo').onclick=function(){closeSheet();cloudBackup(true)};return false})}
-    return true}).then(function(ok){if(!ok)return;
-    return api('/api/me/backup',{method:'PUT',body:JSON.stringify(out.snap)}).then(function(r){
-      if(!r.ok)return toast(r.error==='too_big'?'Too big to back up':'Could not back up');
-      var n=out.snap.routes.length;st.lastBackup=r.at;st.lastBackupN=n;save();if(!out.left.length)toast('Backed up, with '+nRoutes(n));var el=$('#bkSmall');if(el)el.textContent=backupLine();
-      if(out.left.length)leftSheet(out)})
-  }).catch(function(e){toast(e&&e.message==='read'?'Could not read the routes on this phone, so nothing was backed up':'Backup needs a connection',4000)}).then(function(){bkBusy=false})}
+        $('#bwRs').onclick=cloudRestore;$('#bwNo').onclick=closeSheet;$('#bwGo').onclick=function(){closeSheet();cloudBackup(true)};return}
+      return fullSnapshot(MAXBK,anyway===true?null:old).then(function(o){out=o;return api('/api/me/backup',{method:'PUT',body:JSON.stringify(o.snap)})}).then(function(r){
+        if(!r.ok)return toast(r.error==='too_big'?'Too big to back up':'Could not back up');
+        var n=out.snap.routes.length;bkDone(r.at,n,out.left.length,sig);if(out.left.length)leftSheet(out);else toast('Backed up, with '+nRoutes(n))})})
+  }).catch(function(e){toast(e&&e.message==='read'?'Could not read the routes on this phone, so nothing was backed up':e&&e.message==='server'?'Could not back up. Try again in a minute':'Backup needs a connection',4000)}).then(bkFree)}
 function leftSheet(o){var L=o.left,m=L.slice(0,12);
   sheet('<h3>Some routes did not fit</h3><p>Everything else is backed up, but '+L.length+' of your '+o.all+' routes did not fit:</p><p class="dim" style="overflow-wrap:anywhere">'+m.map(esc).join(', ')+(L.length>m.length?' and '+(L.length-m.length)+' more':'')+'</p><p>To keep one, open it in <b>Ride</b>, <b>Route</b> and tap <b>Send to team</b>. Or delete routes you do not need and back up again.</p><button class="btn pri" id="blOk">OK</button>');$('#blOk').onclick=closeSheet}
 /* routes that are only on this phone stay: restoring never deletes one */
@@ -247,7 +266,7 @@ function cloudRestore(){api('/api/me/backup').then(function(r){if(r.empty)return
   var rt=Array.isArray(r.data.routes)?r.data.routes:[],n=rt.length;
   sheet('<h3>Restore backup?</h3><p class="dim">From '+esc(new Date(r.at).toLocaleString())+'. This replaces the settings and riders on this phone. '+(n?'It has '+nRoutes(n,' saved')+'. ':'It has no saved routes. ')+'Routes already on this phone stay.</p><div class="row"><button class="btn" id="rsNo">Cancel</button><button class="btn pri" id="rsOk">Restore</button></div>');
   $('#rsNo').onclick=closeSheet;$('#rsOk').onclick=function(){$('#rsOk').disabled=true;CP.routes.fromBackup(rt).catch(function(){return{bad:n}}).then(function(q){
-    var keep={token:st.token,user:st.user,lastBackup:r.at,lastBackupN:Array.isArray(r.data.routes)?n:null};st=Object.assign({},r.data.state,keep);st.v=1;CP.riders.init();CP.riders.switchTo(st.rider);save();
+    var keep={token:st.token,user:st.user,lastBackup:r.at,lastBackupN:Array.isArray(r.data.routes)?n:null,lastBackupLeft:0,bkWait:null,bkSig:null,rtGone:[]};st=Object.assign({},r.data.state,keep);st.v=1;CP.riders.init();CP.riders.switchTo(st.rider);save();
     return CP.routes.prep().then(function(){closeSheet();applyTheme();render();toast(q.bad?'Restored, but '+nRoutes(q.bad)+' could not be read':n?'Restored, with '+nRoutes(n):'Restored',q.bad?5000:0)})})}
   }).catch(function(){toast('Restore needs a connection')})}
 function fileBackup(){fullSnapshot(Infinity).then(function(o){var blob=new Blob([JSON.stringify(o.snap)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crankpulse-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000)}).catch(function(){toast('Could not read the routes on this phone',4000)})}
@@ -299,7 +318,7 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
   addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 setTimeout(quietUpdateCheck,2500);
 
-CP.app={version:function(){return APP.label+' ('+APP.build+')'},st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
+CP.app={version:function(){return APP.label+' ('+APP.build+')'},autoBackup:autoBackup,autoSoon:autoSoon,st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
 CP.ble.setup(function(){return CP.ride.cfg()},save);
 if(st.token){if(!st.ownerUid&&st.user)st.ownerUid=st.user.id;CP.riders.init();CP.riders.switchTo(st.rider)}
 /* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */
@@ -310,7 +329,7 @@ var bleT;CP.ble.on(function(){clearTimeout(bleT);bleT=setTimeout(function(){if(s
 var lvm=/^\/l\/(l[a-f0-9]{16})$/.exec(location.pathname);
 if(lvm){CP.live.viewer($('#app'),lvm[1]);return}
 render();CP.first.start(CP.family.fromLink());if(st.token){CP.strava.fromLink();CP.strava.resume()}afterReload();CP.ride.checkRecover();CP.ble.reconnect();if(st.token)CP.routes.prep();
-if(st.token)CP.sync.soon(1500);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&st.token)CP.sync.soon(1000)});addEventListener('online',function(){if(st.token)CP.sync.soon(1000)});
-window.__CP={APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};
+if(st.token){CP.sync.soon(1500);autoSoon()}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&st.token){CP.sync.soon(1000);autoSoon()}});addEventListener('online',function(){if(st.token){CP.sync.soon(1000);autoAt=0;clearTimeout(autoT);autoT=null;autoSoon()}});
+window.__CP={signedIn:signedIn,APP:APP,st:function(){return st},render:render,reportInfo:reportInfo,reportUrl:reportUrl,reportSheet:reportSheet,liveBuild:liveBuild,checkButton:checkButton,quietUpdateCheck:quietUpdateCheck,fit:fit,snapshot:snapshot,setView:function(v){view=v;render()},view:function(){return view}};
 })();

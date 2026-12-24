@@ -18,7 +18,7 @@
     const s = S();
     return '<div class="card"><h2>Sensors</h2>' + (B().available() ? '' : '<p class="dim" style="font-size:14px">To pair Bluetooth sensors on iPhone, open CrankPulse in the free <b>Bluefy</b> browser (App Store). Safari cannot use Bluetooth. The App Store version of CrankPulse will pair them directly.</p>') +
       '<div class="list" id="snList">' + sensorRows() +
-      '<button class="item" id="snAdd"><span class="l"><b>Add a sensor</b><small>Heart rate, speed/cadence, power meter, smart trainer, bike radar</small></span><span class="r">+</span></button>' +
+      '<button class="item" id="snAdd"><span class="l"><b>Add a sensor</b><small>Heart rate, speed/cadence, power meter, smart trainer, bike radar, e-bike</small></span><span class="r">+</span></button>' +
       (CP.radar && CP.radar.device() ? '<button class="item" id="snRadar"><span class="l"><b>Bike radar</b><small>Beeps and the strip on the ride screen</small></span></button>' : '') +
       '<button class="item" id="snGear"><span class="l"><b>Gears</b><small>Show your gear from speed and cadence</small></span><span class="r">' + (CP.radar ? CP.radar.gearLabel() : '') + '</span></button>' +
       '<button class="item" id="snWheel"><span class="l"><b>Wheel size</b><small>For a wheel speed sensor</small></span><span class="r">' + s.wheel + ' mm</span></button>' +
@@ -40,7 +40,7 @@
     if (!B().available()) return A().sheet('<h3>Bluetooth needs Bluefy</h3><p class="dim">On iPhone, Safari cannot use Bluetooth sensors. Install the free Bluefy browser from the App Store, open CrankPulse there and sign in, then pair your sensors. Your rides and settings sync through your account backup.</p><button class="btn pri" id="nbOk">OK</button>') || ($('#nbOk').onclick = A().closeSheet);
     A().sheet('<h3>Add a sensor</h3><p class="dim">Wake the sensor first: put on the strap, spin the wheel or pedals, or turn the trainer on.</p><div class="list">' + Object.keys(B().KINDS).map(k => '<button class="item" data-k="' + k + '"><span class="l"><b>' + KN(k) + '</b><small>' + B().KINDS[k].help + '</small></span><span class="r">›</span></button>').join('') + '</div><p></p><button class="btn" id="adNo">Cancel</button>');
     $('#adNo').onclick = A().closeSheet;
-    $$('#sheetBody .item[data-k]').forEach(b => { b.onclick = () => { A().closeSheet(); B().pair(b.dataset.k).then(r => { A().save(); A().toast(r.ok ? r.d.name + ' paired' : r.d.name + ' paired, but it did not connect. Tap it to try again.', 4000); A().render(); }).catch(e => { if (e && e.name !== 'NotFoundError') A().toast('Pairing did not work. Try again with the sensor awake.', 4000); }); }; });
+    $$('#sheetBody .item[data-k]').forEach(b => { b.onclick = () => { A().closeSheet(); B().pair(b.dataset.k).then(r => { A().save(); if (r.none) { A().render(); A().sheet('<h3>Nothing to read</h3><p>' + U.esc(r.d.name) + ' connected, but it shares no standard Bluetooth signals. Either it is not your bike, or it talks only to its maker\'s own app.</p><p class="dim">Speed still works from GPS, and you can add a heart rate strap or a cadence sensor.</p><button class="btn pri" id="ebOk">OK</button>'); $('#ebOk').onclick = A().closeSheet; return; } A().toast(r.ok ? r.d.name + ' paired' : r.d.name + ' paired, but it did not connect. Tap it to try again.', 4000); A().render(); }).catch(e => { if (e && e.name !== 'NotFoundError') A().toast('Pairing did not work. Try again with the sensor awake.', 4000); }); }; });
   }
 
   /* ---------- training (Settings) ---------- */

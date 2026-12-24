@@ -1,19 +1,19 @@
 # CrankPulse: status
 
-Last updated: Dec 23 2026 (v0.16.2 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 23 2026 (v0.17 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261223c (v0.16.2, saved routes in the backup; includes v0.16's welcome card and v0.16.1's iPhone top bar and tabs)** pushed Dec 23, waiting for Jeff's yes for live | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
-| Live | https://crankpulse.shotpulse.app | **cp-20261223c (v0.16.2)** pushed after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261224a (v0.17, automatic backup and e-bikes; includes v0.16's welcome card and v0.16.1's iPhone top bar and tabs)** pushed Dec 23, waiting for Jeff's yes for live | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
+| Live | https://crankpulse.shotpulse.app | **cp-20261224a (v0.17)** pushed Dec 24 after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261223c, v0.16.2). `live/`: the live build (cp-20261223c, v0.16.2); changes go live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261224a, v0.17). `live/`: the live build (cp-20261224a, v0.17); changes go live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -216,7 +216,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 
 ## Waiting on Jeff
 1. Real email for sign-in: DONE on the test site (2026-12-20). Sent from `CrankPulse <crankpulse@shotpulse.app>` through Resend with its own send-only key limited to the shotpulse.app domain (key name "CrankPulse test (send only)"; the key is stored only as the Worker secret RESEND_API_KEY). MAIL_FROM is stored as a secret too. Tested: code email delivered to Jeff's inbox (Updates tab), the code signed in. `DEV_CODES` was removed from the test Worker on 2026-12-20 (bindings now DB, ADMIN_PASSWORD, RESEND_API_KEY, MAIL_FROM). Keep it off on any live site.
-2. Support address for Report a problem: currently support@shotpulse.app (copied from StrokePulse). Confirm or change.
+2. Support address for Report a problem: support@shotpulse.app, DONE (Jeff confirmed Dec 24).
 3. Try the test site on your iPhone: sign in, Ride tab, a short walk or ride, Stop, Save, then send the FIT file. Tell me what looks wrong.
 3b. Trainer test: install Bluefy (free, App Store), open the test site in it, sign in, Settings, Sensors, Add a sensor, Smart trainer. Then Indoor, Workout, Ramp FTP test or Sweet spot. Tell me the trainer's make and model.
 4. Google Maps: a website-restricted key if you want the Google map instead of OpenStreetMap.
@@ -260,3 +260,10 @@ Not tested: the blur itself, which shows only on a real iPhone.
 Back up to the cloud and Save a backup file now hold the saved routes (`routes` beside `state` in the backup; `toBackup`/`fromBackup` in js/routes.js). Points are stored as small steps and packed, so an ordinary route takes a few KB; the server's limit is 1.9 million characters for the whole backup. If not all fit, the picked route and the newest go in and a pop-up names the ones that did not. Restore adds the routes this phone does not have and never deletes one that is only here. Older backups have no routes; the Back up row says to back up again.
 **Restore first?** Backing up on a phone that lacks routes the cloud backup has (a new icon, another phone) asks before replacing it. If the phone's routes cannot be read, nothing is backed up, so a good backup is not replaced. The backup is made only when Back up is tapped; routes saved later need another tap.
 Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last point, 100 very long routes, Back up before Restore, old and broken backups, no signal); iostop.test part D (new icon) now expects the routes back.
+
+## v0.17 automatic backup, LiveTrack message, e-bikes (Dec 24 2026, test and live; Jeff: "do them on the live site as nobody is using it yet"), loader c11 (no server change)
+- **Automatic backup** (`autoBackup` in js/app.js): 6 s after a change (at most once a minute), on opening, when the signal is back, and at sign-out; never during a ride; sends nothing when nothing changed (`bkSig`). A phone that never backed up or restored leaves an existing cloud backup alone (`bkWait`; the Back up row says to restore first). Routes in the cloud backup that are not on this phone are kept, unless deleted here (`rtGone`), so two phones do not lose each other's routes; settings are those of the phone changed last. A different account on the phone clears all of this.
+- **LiveTrack**: "This LiveTrack link is not right" wraps, and the empty map is hidden.
+- **E-bikes** (`ebike` kind in js/ble.js): the list shows every Bluetooth device; reads standard power, speed/cadence and battery, whichever the bike has; field E-bike battery (a dash when the bike is off); a bike with none of these is not kept and the app says so. Real power meters and cadence sensors win over the bike. **Bosch cannot work from a phone**: its official Live Data Interface v1.0 (May 2026) makes the bike connect to the accessory and says smartphone support is not in scope. Specialized, Mahle and others have their own messages (unofficial write-ups exist): not built, needs a real bike. No assist level. Not tested: any real e-bike.
+- **Visitor counting off for CrankPulse only**: a Cloudflare configuration rule on the shotpulse.app zone (ruleset c49da5301afb47098b8dfe5e8d3929c4, disable_rum, only for http.host crankpulse.shotpulse.app). ShotPulse's own setting is unchanged. Delete the rule to turn counting back on.
+- Tests: `tests/browser/v017.test.mjs` (A one phone, B new icon, two phones and another person, C LiveTrack, D e-bikes).
