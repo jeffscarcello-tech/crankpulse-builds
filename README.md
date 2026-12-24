@@ -23,6 +23,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 22 2026, cp-20261221l (v0.11), loader c8: keep the group together, riding area for kids, race your best time, weather and wind, toilets/water/playgrounds along the way, easy routes and what the way is like. Test site.
 - Dec 22 2026, cp-20261222a (v0.12), loader c9: maps for no signal (OpenFreeMap through MapLibre, saved per route or around you, within OpenFreeMap's limits), Simple map fallback. Live Dec 22.
 - Dec 22 2026, cp-20261222b (v0.13), loader c9: bike radar (Garmin Varia and compatible: strip, beep, voice, fields) and gears from speed and cadence. Live Dec 22.
+- Dec 24 2026, cp-20261224b (v0.18, loader c12): sign in with Face ID, Touch ID or a fingerprint (passkeys); emailed codes still work.
 - Dec 24 2026, cp-20261224a (v0.17): backs up by itself, e-bikes that share standard Bluetooth signals, LiveTrack message no longer cut off, visitor counting off.
 - Dec 23 2026, cp-20261223c (v0.16.2): saved routes are in the backup, and Back up warns before replacing a backup that has routes this phone does not.
 - Dec 23 2026, cp-20261223b (v0.16.1): iPhone Home Screen app: the top bar is no longer blurred (needs a new icon) and the tabs are no longer cut off; Settings says how to replace an old icon safely.

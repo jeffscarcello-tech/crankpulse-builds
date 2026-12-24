@@ -1,13 +1,13 @@
 # CrankPulse: status
 
-Last updated: Dec 23 2026 (v0.17 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 23 2026 (v0.18 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261224a (v0.17, automatic backup and e-bikes; includes v0.16's welcome card and v0.16.1's iPhone top bar and tabs)** pushed Dec 23, waiting for Jeff's yes for live | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
-| Live | https://crankpulse.shotpulse.app | **cp-20261224a (v0.17)** pushed Dec 24 after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261224b (v0.18, sign in with Face ID)** pushed Dec 24, same as live | **c12** (uploaded Dec 24, read-back matches, 7 settings kept) |
+| Live | https://crankpulse.shotpulse.app | **cp-20261224b (v0.18)** pushed Dec 24 after Jeff's yes | **c12** (same file as test, uploaded Dec 24, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
@@ -267,3 +267,11 @@ Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last po
 - **E-bikes** (`ebike` kind in js/ble.js): the list shows every Bluetooth device; reads standard power, speed/cadence and battery, whichever the bike has; field E-bike battery (a dash when the bike is off); a bike with none of these is not kept and the app says so. Real power meters and cadence sensors win over the bike. **Bosch cannot work from a phone**: its official Live Data Interface v1.0 (May 2026) makes the bike connect to the accessory and says smartphone support is not in scope. Specialized, Mahle and others have their own messages (unofficial write-ups exist): not built, needs a real bike. No assist level. Not tested: any real e-bike.
 - **Visitor counting off for CrankPulse only**: a Cloudflare configuration rule on the shotpulse.app zone (ruleset c49da5301afb47098b8dfe5e8d3929c4, disable_rum, only for http.host crankpulse.shotpulse.app). ShotPulse's own setting is unchanged. Delete the rule to turn counting back on.
 - Tests: `tests/browser/v017.test.mjs` (A one phone, B new icon, two phones and another person, C LiveTrack, D e-bikes).
+
+## v0.18 sign in with Face ID (Dec 24 2026, test and live; Jeff: "lets do it on the live version"), loader c12
+- **Passkeys**: `js/passkey.js` and the Passkeys part of `workers/loader.js`. Button on the sign-in page (only on devices that can check a face, finger or passcode), offered once after signing in with a code when the account has none, and Settings, Your data, Sign in with Face ID (list, turn on, remove). The name follows the device (Face ID, Touch ID, Windows Hello, fingerprint or face). Emailed codes are unchanged.
+- Server: tables `passkeys` (public key only, up to 10 a rider) and `pkch` (challenges, 5 minutes, used once). `/api/auth/pkstart`, `/api/auth/pkfinish`, `/api/me/passkey` and `/start`, `/add`, `/remove`. Checks address, challenge, face check flag, signature (ES256 and RS256) and counter.
+- **A passkey belongs to one web address**: test and live have their own, and a new address for CrankPulse means turning it on again.
+- Not tested: a real iPhone (Face ID in Safari and in the Home Screen icon). Tests use a real Chromium with a virtual Face ID.
+- Tests: `tests/browser/passkey.test.mjs`.
+- **Sign out** moved from under the Settings list (hidden behind the tab bar on a phone, Jeff could not find it) to the top card, with the email and a Sign out? question.

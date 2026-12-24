@@ -2,7 +2,7 @@
    email sign-in, cloud backup, health check, manual /admin install (backup path). */
 
 /* ===== Settings (plain constants; Jeff may paste this file in the dashboard) ===== */
-const LOADER = 'c11';
+const LOADER = 'c12';
 const APP_KIND = 'crankpulse';
 const CODE_MINUTES = 10;          // sign-in code lifetime
 const CODE_TRIES = 5;             // wrong guesses allowed per code
@@ -50,6 +50,8 @@ async function ensure(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS logins (email TEXT PRIMARY KEY, code TEXT NOT NULL, exp INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)'),
     db.prepare('CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, uid TEXT NOT NULL, device TEXT NOT NULL DEFAULT \'\', created INTEGER NOT NULL, last INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS backups (uid TEXT PRIMARY KEY, d TEXT NOT NULL, at INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, uid TEXT NOT NULL, k TEXT NOT NULL, cnt INTEGER NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, last INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS pkch (ch TEXT PRIMARY KEY, kind TEXT NOT NULL, uid TEXT NOT NULL, exp INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS rides (uid TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, m TEXT NOT NULL, d TEXT NOT NULL, PRIMARY KEY (uid, id))'),
     db.prepare('CREATE TABLE IF NOT EXISTS usettings (uid TEXT PRIMARY KEY, d TEXT NOT NULL, at INTEGER NOT NULL)'),
@@ -113,6 +115,107 @@ async function mail(env, to, subject, text) {
   return false;
 }
 
+/* ===== Passkeys: sign in with Face ID, Touch ID, a fingerprint or Windows Hello =====
+   The device keeps the private key. Here: the public key, and a one-time challenge for every sign-in. A passkey only works on this
+   exact address (the rp id is the host name), so a new web address needs new passkeys; emailed codes always work. */
+const MAX_PASSKEYS = 10, PK_MINUTES = 5;
+const pkBytes = s => { if (typeof s !== 'string' || !/^[A-Za-z0-9_-]{1,8000}$/.test(s)) throw new Error('b64'); return b64bytes(s.replace(/-/g, '+').replace(/_/g, '/')); };
+const sameBytes = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
+/* the small part of CBOR that passkeys use; returns [value, next position] */
+function cbor(b, o, depth) {
+  if (o >= b.length || depth > 6) throw new Error('cbor');
+  const major = b[o] >> 5, low = b[o] & 31; let n = low; o++;
+  if (low >= 24) { const k = { 24: 1, 25: 2, 26: 4 }[low]; if (!k || o + k > b.length) throw new Error('cbor'); n = 0; for (let i = 0; i < k; i++) n = n * 256 + b[o++]; }
+  if (major === 0) return [n, o];
+  if (major === 1) return [-1 - n, o];
+  if (major === 2 || major === 3) { if (o + n > b.length) throw new Error('cbor'); const v = b.slice(o, o + n); return [major === 2 ? v : new TextDecoder().decode(v), o + n]; }
+  if (major === 4) { const a = []; for (let i = 0; i < n; i++) { const r = cbor(b, o, depth + 1); a.push(r[0]); o = r[1]; } return [a, o]; }
+  if (major === 5) { const m = new Map(); for (let i = 0; i < n; i++) { const k = cbor(b, o, depth + 1), v = cbor(b, k[1], depth + 1); m.set(k[0], v[0]); o = v[1]; } return [m, o]; }
+  if (major === 7 && low < 24) return [null, o];
+  throw new Error('cbor');
+}
+async function pkChallenge(env, kind, uid) {
+  const ch = b64u(crypto.getRandomValues(new Uint8Array(32))), now = Date.now();
+  await env.DB.prepare('DELETE FROM pkch WHERE exp < ?1').bind(now).run();
+  await env.DB.prepare('INSERT INTO pkch (ch, kind, uid, exp) VALUES (?1, ?2, ?3, ?4)').bind(await sha('pk:' + ch), kind, uid, now + PK_MINUTES * 60000).run();
+  return ch;
+}
+/* checks what the browser signed: the right kind, our address, and a challenge we gave out, used once */
+async function pkClient(env, url, cdj, type, kind, uid) {
+  const c = JSON.parse(new TextDecoder().decode(cdj));
+  if (c.type !== type || c.origin !== url.origin || c.crossOrigin === true || typeof c.challenge !== 'string') throw new Error('client');
+  const row = await env.DB.prepare('DELETE FROM pkch WHERE ch = ?1 AND kind = ?2 AND uid = ?3 AND exp > ?4 RETURNING ch').bind(await sha('pk:' + c.challenge), kind, uid, Date.now()).first();
+  if (!row) throw new Error('challenge');
+}
+/* the authenticator's part: made for this address, by a person (0x01) who passed the face, finger or passcode check (0x04) */
+async function pkAuthData(ad, url) {
+  if (ad.length < 37 || !sameBytes(ad.slice(0, 32), new Uint8Array(await crypto.subtle.digest('SHA-256', enc(url.hostname)))) || (ad[32] & 5) !== 5) throw new Error('authdata');
+  return { flags: ad[32], count: ((ad[33] << 24) | (ad[34] << 16) | (ad[35] << 8) | ad[36]) >>> 0 };
+}
+function pkKey(k) {
+  if (!(k instanceof Map)) throw new Error('key');
+  const by = (v, n) => { if (!(v instanceof Uint8Array) || (n ? v.length !== n : v.length < 256 || v.length > 512)) throw new Error('key'); return b64u(v); };
+  if (k.get(1) === 2 && k.get(3) === -7 && k.get(-1) === 1) return { kty: 'EC', crv: 'P-256', x: by(k.get(-2), 32), y: by(k.get(-3), 32) };
+  if (k.get(1) === 3 && k.get(3) === -257 && k.get(-2) instanceof Uint8Array && k.get(-2).length <= 4) return { kty: 'RSA', n: by(k.get(-1)), e: b64u(k.get(-2)) };
+  throw new Error('key');
+}
+const pkImport = k => crypto.subtle.importKey('jwk', k, k.kty === 'EC' ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+/* a phone's ECDSA signature is DER (two numbers); the crypto here wants them as 64 plain bytes */
+function derToRaw(d) {
+  const out = new Uint8Array(64); let o = 2; if (d[0] !== 0x30 || d[1] !== d.length - 2) throw new Error('der');
+  for (const at of [32, 64]) { if (d[o] !== 2) throw new Error('der'); const n = d[o + 1]; let v = d.slice(o + 2, o + 2 + n); if (!n || v.length !== n) throw new Error('der'); o += 2 + n; while (v.length > 32 && v[0] === 0) v = v.slice(1); if (v.length > 32) throw new Error('der'); out.set(v, at - v.length); }
+  if (o !== d.length) throw new Error('der'); return out;
+}
+async function pkSignIn(request, env, op, ip) {
+  const url = new URL(request.url);
+  if (!(await allow(env, 'pk:ip:' + ip, 120, 3600000))) return json({ error: 'slow_down' }, 429);
+  if (op === 'pkstart') return json({ ok: true, challenge: await pkChallenge(env, 'get', ''), rpId: url.hostname });
+  let b, row, count;
+  try {
+    b = await request.json(); const cdj = pkBytes(b.cdj), ad = pkBytes(b.ad), sig = pkBytes(b.sig); pkBytes(b.id);
+    await pkClient(env, url, cdj, 'webauthn.get', 'get', ''); count = (await pkAuthData(ad, url)).count;
+    row = await env.DB.prepare('SELECT p.id, p.k, p.cnt, u.id AS uid, u.email, u.name FROM passkeys p JOIN users u ON u.id = p.uid WHERE p.id = ?1').bind(b.id).first();
+    if (!row) return json({ error: 'no_passkey' }, 400);
+    if (b.uh && new TextDecoder().decode(pkBytes(b.uh)) !== row.uid) throw new Error('user');
+    const k = JSON.parse(row.k), h = new Uint8Array(await crypto.subtle.digest('SHA-256', cdj)), data = new Uint8Array(ad.length + 32); data.set(ad); data.set(h, ad.length);
+    const good = await crypto.subtle.verify(k.kty === 'EC' ? { name: 'ECDSA', hash: 'SHA-256' } : 'RSASSA-PKCS1-v1_5', await pkImport(k), k.kty === 'EC' ? derToRaw(sig) : sig, data);
+    if (!good || ((count || row.cnt) && count <= row.cnt)) throw new Error('signature');   // a counter that does not grow means a copied key (Apple's stay at 0)
+  } catch (e) { return json({ error: 'bad_passkey' }, 400); }
+  await env.DB.prepare('UPDATE passkeys SET cnt = ?2, last = ?3 WHERE id = ?1').bind(row.id, count, Date.now()).run();
+  return newSession(env, { id: row.uid, email: row.email, name: row.name }, b.device);
+}
+async function passkeys(request, env, u, op) {
+  const url = new URL(request.url), list = async () => (await env.DB.prepare('SELECT id, name, at, last FROM passkeys WHERE uid = ?1 ORDER BY at').bind(u.id).all()).results || [];
+  if (op === '' && request.method === 'GET') return json({ list: (await list()).map(p => ({ id: p.id, name: p.name, at: p.at, used: p.last })) });
+  if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
+  if (!(await allow(env, 'pk:u:' + u.id, 40, 3600000))) return json({ error: 'slow_down' }, 429);
+  let b; try { b = await request.json(); } catch (e) { return json({ error: 'bad_request' }, 400); }
+  if (op === 'remove') { await env.DB.prepare('DELETE FROM passkeys WHERE id = ?1 AND uid = ?2').bind(String(b.id || ''), u.id).run(); return json({ ok: true }); }
+  const have = await list(); if (have.length >= MAX_PASSKEYS && (op === 'start' || op === 'add')) return json({ error: 'too_many' }, 400);
+  if (op === 'start') return json({ ok: true, challenge: await pkChallenge(env, 'create', u.id), rpId: url.hostname, uh: b64u(enc(u.id)), email: u.email, have: have.map(p => p.id) });
+  if (op === 'add') {
+    let id, k, count;
+    try {
+      const cdj = pkBytes(b.cdj), ao = pkBytes(b.ao); await pkClient(env, url, cdj, 'webauthn.create', 'create', u.id);
+      const m = cbor(ao, 0, 0)[0], ad = m instanceof Map && m.get('authData'); if (!(ad instanceof Uint8Array)) throw new Error('attestation');
+      const a = await pkAuthData(ad, url); if (!(a.flags & 0x40) || ad.length < 56) throw new Error('no key');
+      const n = (ad[53] << 8) | ad[54]; if (!n || n > 1023 || 55 + n >= ad.length) throw new Error('id');
+      id = b64u(ad.slice(55, 55 + n)); if (id !== b.id) throw new Error('id'); k = pkKey(cbor(ad, 55 + n, 0)[0]); await pkImport(k); count = a.count;
+    } catch (e) { return json({ error: 'bad_passkey' }, 400); }
+    const r = await env.DB.prepare('INSERT INTO passkeys (id, uid, k, cnt, name, at, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0) ON CONFLICT(id) DO NOTHING RETURNING id').bind(id, u.id, JSON.stringify(k), count, String(b.name || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 40) || 'Device', Date.now()).first();
+    return r ? json({ ok: true }) : json({ error: 'bad_passkey' }, 400);
+  }
+  return json({ error: 'not_found' }, 404);
+}
+/* signs a phone in; keeps only the newest MAX_DEVICES phones. passkey: does this account have one (the app offers it when not) */
+async function newSession(env, u, device) {
+  const token = rand(24), now = Date.now();
+  await env.DB.prepare('INSERT INTO sessions (th, uid, device, created, last) VALUES (?1, ?2, ?3, ?4, ?4)').bind(await sha('tok:' + token), u.id, String(device || '').slice(0, 80), now).run();
+  await env.DB.prepare('DELETE FROM sessions WHERE uid = ?1 AND th NOT IN (SELECT th FROM sessions WHERE uid = ?1 ORDER BY last DESC LIMIT ?2)').bind(u.id, MAX_DEVICES).run();
+  const pk = await env.DB.prepare('SELECT id FROM passkeys WHERE uid = ?1 LIMIT 1').bind(u.id).first();
+  return json({ ok: true, token, user: { id: u.id, email: u.email, name: u.name }, passkey: !!pk });
+}
+
 async function auth(request, env, op) {
   const ip = request.headers.get('CF-Connecting-IP') || 'x';
   if (op === 'start' && request.method === 'POST') {
@@ -145,12 +248,9 @@ async function auth(request, env, op) {
     await env.DB.prepare('DELETE FROM logins WHERE email = ?1').bind(email).run();
     let u = await env.DB.prepare('SELECT id, email, name FROM users WHERE email = ?1').bind(email).first();
     if (!u) { u = { id: 'u' + rand(8), email, name: '' }; await env.DB.prepare('INSERT INTO users (id, email, name, created) VALUES (?1, ?2, \'\', ?3)').bind(u.id, email, Date.now()).run(); }
-    const token = rand(24), now = Date.now();
-    await env.DB.prepare('INSERT INTO sessions (th, uid, device, created, last) VALUES (?1, ?2, ?3, ?4, ?4)').bind(await sha('tok:' + token), u.id, String(b.device || '').slice(0, 80), now).run();
-    /* keep only the newest MAX_DEVICES phones */
-    await env.DB.prepare('DELETE FROM sessions WHERE uid = ?1 AND th NOT IN (SELECT th FROM sessions WHERE uid = ?1 ORDER BY last DESC LIMIT ?2)').bind(u.id, MAX_DEVICES).run();
-    return json({ ok: true, token, user: { id: u.id, email: u.email, name: u.name } });
+    return newSession(env, u, b.device);
   }
+  if ((op === 'pkstart' || op === 'pkfinish') && request.method === 'POST') return pkSignIn(request, env, op, ip);
   if (op === 'logout' && request.method === 'POST') {
     const me = await who(request, env); if (me) await env.DB.prepare('DELETE FROM sessions WHERE th = ?1').bind(me.th).run();
     return json({ ok: true });
@@ -161,6 +261,7 @@ async function auth(request, env, op) {
 async function me(request, env, op) {
   const u = await who(request, env); if (!u) return json({ error: 'signed_out' }, 401);
   if (op === '' && request.method === 'GET') return json({ user: { id: u.id, email: u.email, name: u.name } });
+  if (op === 'passkey' || op.startsWith('passkey/')) return passkeys(request, env, u, op.slice(8));
   if (op === 'xp' && request.method === 'GET') { const p = (await profiles(env, [u.id]))[u.id] || { xp: 0, level: 1 }; return json({ xp: p.xp, level: p.level, next: 50 * p.level * (p.level + 1) }); }
   if (op === 'profile' && request.method === 'POST') {
     let b; try { b = await request.json(); } catch (e) { return json({ error: 'bad_request' }, 400); }

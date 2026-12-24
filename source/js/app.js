@@ -97,7 +97,7 @@ function render(){
 }
 function signInHtml(){
   return '<div class="main" style="padding-top:calc(var(--sat) + 12px)"><div class="logo"><img src="/icon.svg?v='+APP.build+'" alt=""><h1>Crank<b>Pulse</b></h1><p>Your family\'s bike computer.</p></div>'+
-   '<div class="card" id="siBox"><h2>Sign in</h2><label class="dim" for="siEmail">Email</label><input class="field" id="siEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com"><div class="err" id="siErr"></div><button class="btn pri" id="siGo">Email me a code</button></div>'+
+   '<div class="card" id="siBox"><h2>Sign in</h2><label class="dim" for="siEmail">Email</label><input class="field" id="siEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com"><div class="err" id="siErr"></div><button class="btn pri" id="siGo">Email me a code</button>'+CP.passkey.button()+'</div>'+
    CP.family.signInCard()+'<p class="dim" style="text-align:center;font-size:13px">Version '+esc(APP.label)+' ('+esc(APP.build)+')</p></div>';
 }
 function bindSignIn(){
@@ -106,6 +106,8 @@ function bindSignIn(){
   $('#siGo').onclick=start;
   $('#siEmail').addEventListener('keydown',function(e){if(e.key==='Enter')start()});
   function msg(m){$('#siErr').textContent=m||''}
+  function inside(r){return signedIn(r).then(function(){var j=st.joinCode;view=j?'teams':'ride';render();toast('Signed in');quietUpdateCheck();CP.sync.soon(800);if(!j)CP.passkey.offer(r)})}
+  CP.passkey.bind(inside,msg);
   function start(){
     email=$('#siEmail').value.trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return msg('Enter a valid email address.');
@@ -126,7 +128,7 @@ function bindSignIn(){
     var code=$('#siCode').value.trim();if(!/^\d{6}$/.test(code))return msg('Enter the 6 digits.');
     var b=$('#siVer');if(b.disabled)return;b.disabled=true;msg('');
     api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:email,code:code,device:device()})}).then(function(r){b.disabled=false;
-      if(r.ok){signedIn(r).then(function(){view=st.joinCode?'teams':'ride';render();toast('Signed in');quietUpdateCheck();CP.sync.soon(800)});return}
+      if(r.ok){inside(r);return}
       msg(r.error==='wrong_code'?'That code is not right. '+r.triesLeft+' tries left.':'That code has expired. Go back and ask for a new one.');
     }).catch(function(){b.disabled=false;msg('No connection.')});
   }
@@ -147,7 +149,7 @@ function settingsHtml(){
     '<div class="card"><h2>Text size</h2><div class="seg" id="textSeg">'+[['','Normal'],['l','Large'],['xl','Largest']].map(function(t){return '<button data-tx="'+t[0]+'" aria-pressed="'+((st.text||'')===t[0])+'">'+t[1]+'</button>'}).join('')+'</div><p class="dim" style="font-size:13px">For this phone. The numbers on the ride screens are already as big as they fit.</p></div>'],
    ['data','☁️','Your data','Ride sync, backup, storage',
     '<div class="card"><h2>Your data</h2><div class="list">'+
-    '<div class="item"><span class="l"><b>Signed in as</b></span><span class="r">'+esc(u.email)+'</span></div>'+
+    '<div class="item"><span class="l"><b>Signed in as</b></span><span class="r">'+esc(u.email)+'</span></div>'+CP.passkey.row()+
     '<div class="item"><span class="l"><b>Ride sync</b><small id="syncLine">'+esc(CP.riders.lineText())+'</small></span></div>'+
     '<button class="item" id="sBk"><span class="l"><b>Back up to the cloud</b><small id="bkSmall">'+esc(backupLine())+'</small></span></button>'+
     '<button class="item" id="sRs"><span class="l"><b>Restore from the cloud</b><small>Settings, riders and routes from your last backup</small></span></button>'+
@@ -163,9 +165,9 @@ function settingsHtml(){
   return '<div id="sgMenu"'+(SG?' hidden':'')+'>'+oldIconHtml()+'<div class="card"><h2>Rider</h2><div class="list">'+
     '<button class="item pfi" id="sProf">'+CP.avatar.av(CP.riders.name(me),me&&me.c,CP.riders.lookOf(me))+'<span class="l"><b>Profile and look</b><small>Your avatar, age, heart rate and bike</small></span><span class="r">›</span></button>'+
     '<button class="item" id="sName"><span class="l"><b>Name</b><small>Shown to friends and on leaderboards</small></span><span class="r">'+esc(u.name||'Add')+'</span></button>'+
-    '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button></div></div>'+
-    '<div class="card"><div class="list sgl">'+parts.map(function(p){return '<button class="item" data-sgo="'+p[0]+'"><span class="sgic" aria-hidden="true">'+p[1]+'</span><span class="l"><b>'+p[2]+'</b><small>'+p[3]+'</small></span><span class="r">›</span></button>'}).join('')+'</div></div>'+
-    '<button class="btn bad" id="sOut">Sign out</button></div>'+
+    '<button class="item" id="sRiders"><span class="l"><b>Riders on this phone</b><small>Add family members, link their accounts</small></span><span class="r">'+CP.riders.list().length+'</span></button>'+
+    '<button class="item" id="sOut"><span class="l"><b style="color:var(--bad)">Sign out</b><small style="overflow-wrap:anywhere">Signed in as '+esc(u.email)+'</small></span><span class="r">›</span></button></div></div>'+
+    '<div class="card"><div class="list sgl">'+parts.map(function(p){return '<button class="item" data-sgo="'+p[0]+'"><span class="sgic" aria-hidden="true">'+p[1]+'</span><span class="l"><b>'+p[2]+'</b><small>'+p[3]+'</small></span><span class="r">›</span></button>'}).join('')+'</div></div></div>'+
    parts.map(function(p){return '<div data-sg="'+p[0]+'"'+(SG===p[0]?'':' hidden')+'><button class="btn" data-sgb style="margin-bottom:10px">‹ Settings</button>'+p[4]+'</div>'}).join('');
 }
 /* replacing an old Home Screen icon. Keep in step with what the backup holds: saved maps and alerts are only on the phone */
@@ -199,10 +201,10 @@ function bindSettings(){
   CP.coach.bindSensors();CP.coach.bindTraining();CP.ride.bindSettings();CP.safety.bindSettings();CP.strava.bindSettings();
   $('#sUpd').onclick=checkButton;
   $('#sRep').onclick=reportSheet;$('#sHelp').onclick=function(){CP.help.open('settings')};
-  $('#sBk').onclick=function(){cloudBackup()};
+  $('#sBk').onclick=function(){cloudBackup()};$('#sPk').onclick=CP.passkey.manage;
   $('#sRs').onclick=cloudRestore;
   $('#sFile').onclick=fileBackup;
-  $('#sOut').onclick=signOut;
+  $('#sOut').onclick=function(){sheet('<h3>Sign out?</h3><p>Your rides and settings are saved to the cloud first when there is a signal. Sign in again any time.</p><div class="row"><button class="btn" id="soNo">Cancel</button><button class="btn bad" id="soYes">Sign out</button></div>');$('#soNo').onclick=closeSheet;$('#soYes').onclick=function(){closeSheet();signOut()}};
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(function(e){var el=$('#stUsed');if(el)el.textContent=(e.usage/1048576).toFixed(1)+' MB'});else $('#stUsed').textContent='n/a';
 }
 
@@ -318,7 +320,7 @@ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('contro
   addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 setTimeout(quietUpdateCheck,2500);
 
-CP.app={version:function(){return APP.label+' ('+APP.build+')'},autoBackup:autoBackup,autoSoon:autoSoon,st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
+CP.app={version:function(){return APP.label+' ('+APP.build+')'},autoBackup:autoBackup,autoSoon:autoSoon,device:device,api:api,st:function(){return st},tab:function(){return view},save:save,toast:toast,sheet:sheet,closeSheet:closeSheet,render:function(){render()},go:go,nameSheet:nameSheet,fit:fit,choose:choose};
 CP.ble.setup(function(){return CP.ride.cfg()},save);
 if(st.token){if(!st.ownerUid&&st.user)st.ownerUid=st.user.id;CP.riders.init();CP.riders.switchTo(st.rider)}
 /* a sensor connected, dropped or came back: refresh the list on screen (not during a ride, and not under an open sheet) */

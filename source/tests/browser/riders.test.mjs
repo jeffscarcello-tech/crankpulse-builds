@@ -143,7 +143,7 @@ console.log('\n=== B. linked accounts and sync ===');
   log((await (await fetch(site.url + '/api/me/rides', { headers: { Authorization: 'Bearer ' + (await p2.page.evaluate(() => CP.app.st().token)) } })).json()).rides.length === 1, 'B: Kid\'s own account still has their ride');
   log(p1.errs.length === 0 && p2.errs.length === 0 && p3.errs.length === 0, 'B: no page errors', p1.errs.concat(p2.errs, p3.errs).join(' | '));
   /* a different account signs in on the parent phone: the parent's rides leave this phone */
-  await tap(page, '.tab[data-v="settings"]', 'Settings tab'); await tap(page, '#sOut', 'Sign out'); await page.waitForSelector('#siEmail', { timeout: 15000 });
+  await tap(page, '.tab[data-v="settings"]', 'Settings tab'); await tap(page, '#sOut', 'Sign out'); await tap(page, '#soYes', 'Yes, sign out'); await page.waitForSelector('#siEmail', { timeout: 15000 });
   const s = await (await fetch(site.url + '/api/auth/start', { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-ip': '10.8.1.1' }, body: JSON.stringify({ email: 'stranger@example.com' }) })).json();
   await fill(page, '#siEmail', 'stranger@example.com'); await tap(page, '#siGo', 'Email me a code'); await page.waitForSelector('#siCode'); const c2 = (await text(page, '#siBox')).match(/code is (\d{6})/)[1]; await fill(page, '#siCode', c2); await page.waitForTimeout(600);
   log((await metas(page)).length === 0 && (await chip(page)) === 'Me' && (await page.evaluate(() => CP.riders.list().length)) === 1, 'B: another account on this phone starts clean (no rides or riders from the last account)');

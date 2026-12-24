@@ -66,7 +66,7 @@ for (const [name, w, h] of VIEWS) {
   await page.tap('#sRs'); await page.waitForSelector('#rsNo'); await rowsEqual(page, L + ' restore sheet'); await page.tap('#rsNo'); await page.tap('#sRs'); await page.tap('#rsOk'); await page.waitForFunction(() => /Restored/.test(document.querySelector('#toast').textContent)); log(await page.evaluate(() => !!__CP.st().token), L + ' restore keeps you signed in');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('#sFile')]); const fj = JSON.parse(fs.readFileSync(await dl.path(), 'utf8')); log(fj.app === 'crankpulse' && !('token' in fj.state), L + ' backup file saved, has no sign-in token');
   await page.waitForFunction(() => /MB/.test(document.querySelector('#stUsed').textContent)); log(true, L + ' storage line shows');
-  await page.tap('#sOut'); await page.waitForSelector('#siEmail'); log(true, L + ' sign out returns to sign-in');
+  await page.evaluate(() => scrollTo(0, 0)); log(await page.evaluate(() => { const b = document.querySelector('#sOut').getBoundingClientRect(), t = document.querySelector('.tabs, nav').getBoundingClientRect(); return b.top >= 0 && (b.bottom <= t.top || t.top < 100); }), L + ' Sign out is in view without scrolling'); await page.tap('#sOut'); await page.waitForSelector('#soNo'); await rowsEqual(page, L + ' sign out sheet'); await page.tap('#soNo'); log(await page.evaluate(() => !!__CP.st().token), L + ' Cancel keeps you signed in'); await page.tap('#sOut'); await page.tap('#soYes'); await page.waitForSelector('#siEmail'); log(true, L + ' sign out returns to sign-in');
   log(errs.length === 0, L + ' no page errors', errs.join(' | '));
   await ctx.close();
 }
