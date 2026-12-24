@@ -1,19 +1,19 @@
 # CrankPulse: status
 
-Last updated: Dec 23 2026 (v0.16.2 on the test site, v0.15.1 live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 23 2026 (v0.16.2 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
 | Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261223c (v0.16.2, saved routes in the backup; includes v0.16's welcome card and v0.16.1's iPhone top bar and tabs)** pushed Dec 23, waiting for Jeff's yes for live | **c11** (uploaded Dec 22, read-back matches, 7 settings kept) |
-| Live | https://crankpulse.shotpulse.app | **cp-20261222f (v0.15.1)** pushed Dec 22 after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
+| Live | https://crankpulse.shotpulse.app | **cp-20261223c (v0.16.2)** pushed after Jeff's yes | **c11** (copied byte-identical from test Dec 22, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261223c, v0.16.2). `live/`: the live build (cp-20261222f, v0.15.1); changes go live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261223c, v0.16.2). `live/`: the live build (cp-20261223c, v0.16.2); changes go live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -240,7 +240,7 @@ Not tested: a real iPhone (GPS outdoors, screen lock, Home Screen app, Bluefy wi
 ## Parked ideas
 Real domain, App Store (Capacitor), Apple Health.
 
-## v0.16 first-time welcome card (Dec 23 2026, test site only; live waits for Jeff's yes), loader c11 (no server change)
+## v0.16 first-time welcome card (Dec 23 2026, test and live; live after Jeff's yes), loader c11 (no server change)
 What it does (`js/firstrun.js`): someone new sees a full-screen card before signing in. In a phone browser: "First, put it on your Home Screen" with that phone's steps; on a computer: "First, put it on your phone" with the address and both phones' steps; then "Get started" (sign in, ride, while you ride, finish). From the Home Screen icon it goes straight to Get started, because an iPhone's Home Screen app shares no storage with Safari. A team invite link shows its code there with where to type it. Help has **Show the welcome card** at the bottom.
 Who never sees it: anyone signed in now or before on that phone, phones that get crash alerts, LiveTrack links, crash alerts links, links back from Strava. Never during a ride. Seen is saved only when Get started is tapped (new key `cp_welcome`). Location is asked for only after signing in.
 The small Three first steps card on the Ride tab (`js/welcome.js`) stays: it comes after signing in.
@@ -248,7 +248,7 @@ Also: the crash alerts and Help steps for iPhone now say what to do when Share i
 Tests: `tests/browser/firstrun.test.mjs` (165 checks: iPhone and Android at 390 and 360 px, computer at 1280 px, every theme, sideways, Largest text); `app.test.mjs` taps through the card like a new person; other tests start with the card already seen (rideKit INIT).
 Not tested: the real Share steps on an iPhone (a computer cannot prove them); Jeff to follow them once.
 
-## v0.16.1 iPhone Home Screen: blurry top bar and cut-off tabs (Dec 23 2026, test site only; live waits for Jeff's yes), loader c11 (no server change)
+## v0.16.1 iPhone Home Screen: blurry top bar and cut-off tabs (Dec 23 2026, test and live; live after Jeff's yes), loader c11 (no server change)
 Causes: (1) since iOS 26, iOS blurs the top of a Home Screen app unless the status bar is solid (not black-translucent; read only when the icon is added) and a fixed or sticky, solid, full-width box over 10 px tall is found 4 px down in the middle (https://github.com/rexdotsh/ios-pwa-top-blur). (2) v0.15 laid the app out at screen.height (`--ah`), but iOS draws nothing below innerHeight, so the tabs were cut off. `--ah` is gone: **never lay anything out below innerHeight**.
 Now: status bar style `default`; `.top` is sticky, solid and the whole screen wide with its contents where they were; `#edge` is that box on screens with no `.top` (sign in, ride, LiveTrack), which start 12 px down. **A new full-screen view needs one of the two**, or be a solid fixed box itself like the welcome card. `nudge()` in app.js scrolls the page 1 px and back so iOS looks at the bar (app opened, back on screen, look changed, a ride starts or ends; not while typing, with a finger down or during a swipe). Old icons get class `short` (the strip iOS leaves is the colour of the tabs) and a card in Settings on replacing the icon. An old icon = navigator.standalone, upright, top inset 20 or more; a new one has inset 0.
 Replacing the icon: removing it can erase the phone's copy. Sign in + Restore bring back rides, riders, settings (tested). **Not in the backup:** (saved routes were not until v0.16.2) maps for no signal, and the crash alerts this phone gets for others (a new code is needed; codes last 7 days). Phones that get this rider's alerts carry on.
@@ -256,7 +256,7 @@ Adding the icon again: iOS reads the status bar setting from the page Safari has
 Tests: `tests/browser/iostop.test.mjs` (every screen at 375, 393, 430, 852 and 1280 px in 3 themes, 852 screen with a 793 page, new icon, sideways, swiping, old icon card, backup and restore, update from the live build with OLD=<folder>, and the status bar setting at each step of adding the icon again); it failed on v0.16. v016.test part D expected the bug (852) and now expects 793. webkit.test checks the bar and the 1 px scroll in WebKit.
 Not tested: the blur itself, which shows only on a real iPhone.
 
-## v0.16.2 saved routes in the backup (Dec 23 2026, test site only; live waits for Jeff's yes), loader c11 (no server change)
+## v0.16.2 saved routes in the backup (Dec 23 2026, test and live; live after Jeff's yes), loader c11 (no server change)
 Back up to the cloud and Save a backup file now hold the saved routes (`routes` beside `state` in the backup; `toBackup`/`fromBackup` in js/routes.js). Points are stored as small steps and packed, so an ordinary route takes a few KB; the server's limit is 1.9 million characters for the whole backup. If not all fit, the picked route and the newest go in and a pop-up names the ones that did not. Restore adds the routes this phone does not have and never deletes one that is only here. Older backups have no routes; the Back up row says to back up again.
 **Restore first?** Backing up on a phone that lacks routes the cloud backup has (a new icon, another phone) asks before replacing it. If the phone's routes cannot be read, nothing is backed up, so a good backup is not replaced. The backup is made only when Back up is tapped; routes saved later need another tap.
 Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last point, 100 very long routes, Back up before Restore, old and broken backups, no signal); iostop.test part D (new icon) now expects the routes back.
