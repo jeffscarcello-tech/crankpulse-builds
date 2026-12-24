@@ -272,6 +272,7 @@ Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last po
 - **Passkeys**: `js/passkey.js` and the Passkeys part of `workers/loader.js`. Button on the sign-in page (only on devices that can check a face, finger or passcode), offered once after signing in with a code when the account has none, and Settings, Your data, Sign in with Face ID (list, turn on, remove). The name follows the device (Face ID, Touch ID, Windows Hello, fingerprint or face). Emailed codes are unchanged.
 - Server: tables `passkeys` (public key only, up to 10 a rider) and `pkch` (challenges, 5 minutes, used once). `/api/auth/pkstart`, `/api/auth/pkfinish`, `/api/me/passkey` and `/start`, `/add`, `/remove`. Checks address, challenge, face check flag, signature (ES256 and RS256) and counter.
 - **A passkey belongs to one web address**: test and live have their own, and a new address for CrankPulse means turning it on again.
-- Not tested: a real iPhone (Face ID in Safari and in the Home Screen icon). Tests use a real Chromium with a virtual Face ID.
+- Jeff confirmed Face ID works on a real iPhone (Dec 24). Tests use a real Chromium with a virtual Face ID. Not tested: Windows computers that use RS256 keys.
+- Saved as the skill `passkey-sign-in`. Fits CampTally and ShotPulse's accounts; add it from their own chats.
 - Tests: `tests/browser/passkey.test.mjs`.
 - **Sign out** moved from under the Settings list (hidden behind the tab bar on a phone, Jeff could not find it) to the top card, with the email and a Sign out? question.
