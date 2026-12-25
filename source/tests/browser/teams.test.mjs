@@ -18,6 +18,8 @@ const text = (page, sel) => page.evaluate(s => { const e = document.querySelecto
 const sheetOpen = page => page.evaluate(() => document.querySelector('#sheet').style.display === 'flex');
 const idle = page => page.waitForLoadState('networkidle').then(() => page.waitForTimeout(150));
 const T0 = Date.UTC(2026, 11, 17, 17, 0, 0);
+/* the server runs in this process: keep its clock near the phones' pretend date, or a 7-day challenge is over before it starts */
+const realNow = Date.now, skew = Date.UTC(2026, 11, 23, 17, 0, 0) - realNow(); Date.now = () => realNow() + skew;
 async function phone(email, name, w = 393, h = 852, url = '/') {
   const st = await signIn(site, email, nextIp());
   if (name) await fetch(site.url + '/api/me/profile', { method: 'POST', headers: { Authorization: 'Bearer ' + st.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });

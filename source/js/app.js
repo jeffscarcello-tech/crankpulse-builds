@@ -42,7 +42,7 @@ function fit(el,min){if(!el)return;el.style.fontSize='';var fs=parseFloat(getCom
 function api(path,opt){opt=opt||{};var h={'Content-Type':'application/json'};if(st.token)h.Authorization='Bearer '+st.token;
   return fetch(path,{method:opt.method||'GET',headers:h,body:opt.body,cache:'no-store'}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j._status=r.status;return j})})}
 function device(){var u=navigator.userAgent;var d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':'Browser';return d}
-function sheet(html){var s=$('#sheet'),b=$('#sheetBody');b.innerHTML=html;s.style.display='flex';b.scrollTop=0;
+function sheet(html){var s=$('#sheet'),b=$('#sheetBody');b.innerHTML=html;s.style.display='flex';b.scrollTop=0;$('#toast').classList.add('top');
   $('#shX').hidden=!!b.querySelector('.crs,[data-nox]');   /* the crash countdown has no ✕: it must be answered */
   sheetVals=vals()}
 /* ✕ in the corner: get out quickly and keep what you changed. It presses the sheet's own finishing button, so its checks and saving run:
@@ -188,7 +188,7 @@ function openPart(id){
   m.scrollTop=SG?0:sgTop;render._v='settings'+SG}
 /* go to a screen; with a row's id, Settings opens the part that has it */
 function go(v,el){if(view!==v)SG='';view=v;render();if(v==='settings'&&el){var e=document.getElementById(el),g=e&&e.closest('[data-sg]');openPart(g?g.dataset.sg:'')}}
-function nameSheet(){sheet('<h3>Your name</h3><p class="dim">Shown to your family, friends and on leaderboards.</p><input class="field" id="nmIn" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="err" id="nmErr"></div><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
+function nameSheet(){sheet('<h3>Your name</h3><p class="dim">Shown to your family, friends and on leaderboards.</p><input class="field" id="nmIn" aria-label="Your name" maxlength="40" value="'+esc((st.user||{}).name||'')+'" autocomplete="nickname"><div class="err" id="nmErr"></div><div class="row"><button class="btn" id="nmNo">Cancel</button><button class="btn pri" id="nmOk">Save</button></div>');
   $('#nmNo').onclick=closeSheet;$('#nmOk').onclick=function(){api('/api/me/profile',{method:'POST',body:JSON.stringify({name:$('#nmIn').value})}).then(function(r){if(r.ok){st.user.name=r.name;save();closeSheet();render()}else toast('Could not save the name')}).catch(function(){toast('No connection')})}}
 function bindSettings(){
   $('#sProf').onclick=function(){CP.profile.open(CP.riders.cur(),'settings')};
