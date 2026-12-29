@@ -108,22 +108,29 @@ async function layout(page, label) {
 }
 
 /* a fake Bluetooth radio with four devices: heart-rate strap, power meter, speed/cadence sensor and an FTMS smart trainer.
+   It is as strict as the Bluefy browser on iPhone: every service and reading must be named by its full lowercase 128-bit name
+   (a number such as 0x180d fails with a bare 2, not an Error), and only one Bluetooth job may run at a time on each device.
    The test moves the clock and calls __bt.tick() to make every connected device send a reading. */
 export const BT_INIT = () => {
   const S = { hr: 0x180d, csc: 0x1816, cp: 0x1818, ftms: 0x1826, batt: 0x180f, radar: '6a4e3200-667b-11e3-949a-0800200c9a66' }, RCARS = '6a4e3203-667b-11e3-949a-0800200c9a66';
   const bt = window.__bt = { requests: [], writes: [], log: [], hr: 140, pwr: 200, cad: 90, wheelRps: 3.5, bal: 49, erg: null, level: null, grade: null, controlled: false, quiet: {}, refuse: {}, answer: true };
+  /* full name -> the short number the devices below are keyed by; anything else is refused the way Bluefy refuses it */
+  const key = u => { if (typeof u !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(u)) { bt.badNames = (bt.badNames || 0) + 1; throw 2; } const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/.exec(u); return m ? parseInt(m[1], 16) : u; };
+  const job = async (d, f) => { if (d.busy) { bt.overlaps = (bt.overlaps || 0) + 1; throw 2; } d.busy = true; try { await new Promise(r => setTimeout(r, 1)); return await f(); } finally { d.busy = false; } };
   const view = a => new DataView(new Uint8Array(a).buffer);
   function Chr(dev, uuid) { this.dev = dev; this.uuid = uuid; this.l = []; this.notifying = false; }
   Chr.prototype.addEventListener = function (n, f) { this.l.push(f); };
-  Chr.prototype.startNotifications = async function () { this.notifying = true; return this; };
+  Chr.prototype.startNotifications = function () { return job(this.dev, () => { this.notifying = true; return this; }); };
   Chr.prototype.send = function (bytes) { if (!this.notifying || !this.dev.gatt.connected) return; const value = view(bytes); this.l.forEach(f => f({ target: { value } })); };
-  Chr.prototype.readValue = async function () {
+  Chr.prototype.readValue = function () { return job(this.dev, () => this.value()); };
+  Chr.prototype.value = function () {
     if (this.uuid === 0x2a19) return view([this.dev.batt]);
     if (this.uuid === 0x2acc) return view([0x02, 0x40, 0, 0, 0x0c, 0x20, 0, 0]);
     if (this.uuid === 0x2ad8) return view([0, 0, 0xd0, 0x07, 1, 0]);
     throw new Error('not readable');
   };
-  Chr.prototype.writeValueWithResponse = async function (b) {
+  Chr.prototype.writeValueWithResponse = function (b) { return job(this.dev, () => this.put(b)); };
+  Chr.prototype.put = function (b) {
     const a = Array.from(new Uint8Array(b.buffer || b)); bt.writes.push(a);
     if (this.uuid !== 0x2ad9) return;
     const op = a[0]; let res = 1;
@@ -134,7 +141,7 @@ export const BT_INIT = () => {
   function Dev(id, name, svcs, batt) {
     this.id = id; this.name = name; this.svcs = svcs; this.batt = batt; this.l = []; this.chr = {}; const d = this;
     this.gatt = { connected: false, connect: async () => { if (bt.refuse[id]) throw new Error('connect failed'); d.gatt.connected = true; bt.log.push('connect ' + id); return srv; }, disconnect: () => { d.gatt.connected = false; } };
-    const srv = { getPrimaryService: async u => { if (!svcs.includes(u) && (u !== S.batt || svcs.includes('none'))) throw new Error('no service'); return { getCharacteristic: async c => d.chr[c] || (d.chr[c] = new Chr(d, c)) }; } };
+    const srv = { getPrimaryService: n => job(d, () => { const u = key(n); if (!svcs.includes(u) && (u !== S.batt || svcs.includes('none'))) throw new Error('no service'); return { getCharacteristic: m => job(d, () => { const c = key(m); return d.chr[c] || (d.chr[c] = new Chr(d, c)); }) }; }) };
   }
   Dev.prototype.addEventListener = function (n, f) { this.l.push(f); };
   Dev.prototype.removeEventListener = function (n, f) { this.l = this.l.filter(x => x !== f); };
@@ -160,7 +167,7 @@ export const BT_INIT = () => {
   };
   bt.known = JSON.parse(localStorage.getItem('__btKnown') || '[]'); bt.allowKnown = !localStorage.getItem('__btNoKnown');
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: {
-    requestDevice: async o => { const svc = o.acceptAllDevices ? 'all' : o.filters[0].services[0]; bt.requests.push(svc); if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } return bt.devs[svc === 'all' ? bt.ebike : pick(svc)]; },
+    requestDevice: async o => { (o.optionalServices || []).forEach(key); const svc = o.acceptAllDevices ? 'all' : key(o.filters[0].services[0]); bt.requests.push(svc); if (bt.failPick) throw bt.failPick; if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } return bt.devs[svc === 'all' ? bt.ebike : pick(svc)]; },
     getDevices: async () => (bt.allowKnown ? (bt.known || []).map(id => bt.devs[id]) : [])
   } });
 };

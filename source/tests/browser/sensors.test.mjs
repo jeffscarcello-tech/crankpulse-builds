@@ -56,6 +56,14 @@ let saved;
   log(await page.evaluate(() => JSON.parse(localStorage.cp_state).ride.sensors.length === 4), 'B: the sensors are remembered');
   await page.evaluate(() => { window.__bt.cancel = true; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add then cancel'); await page.waitForTimeout(150);
   log(!(await text(page, '#toast')).includes('did not work'), 'B: cancelling the Bluetooth picker is quiet'); await page.evaluate(() => { window.__bt.cancel = false; });
+  /* like Bluefy: full names only, one Bluetooth job at a time, and a refusal says why */
+  log(await page.evaluate(() => !window.__bt.badNames && !window.__bt.overlaps), 'B: every service is asked for by its full name, one job at a time', await page.evaluate(() => 'bad names ' + window.__bt.badNames + ', overlaps ' + window.__bt.overlaps));
+  await page.evaluate(() => { window.__bt.failPick = 2; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add, refused'); await page.waitForTimeout(150);
+  const why = await text(page, '#toast'); log(why.includes('did not work') && why.includes('(2)') && !why.includes('awake'), 'B: a refused pairing shows the browser\'s reason and does not blame the sensor (' + why + ')'); await page.evaluate(() => { window.__bt.failPick = null; });
+  await page.evaluate(() => { window.__bt.refuse.strap = true; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add, no connection'); await page.waitForTimeout(250);
+  const why2 = await text(page, '#toast'); log(why2.includes('did not connect') && why2.includes('connect failed') && why2.includes('other app'), 'B: a sensor that will not connect shows the reason and what to try (' + why2 + ')'); await page.evaluate(() => { window.__bt.refuse.strap = false; });
+  await tap(page, '#snList button[data-cn="strap"]', 'Reconnect strap'); await page.waitForFunction(() => (document.querySelector('#snList').textContent.match(/Connected/g) || []).length === 4, null, { timeout: 4000 }).catch(() => {});
+  log(((await text(page, '#snList')).match(/Connected/g) || []).length === 4, 'B: tapping it connects it again');
   await tap(page, '#snWheel', 'Wheel size'); await all3(page, 'B wheel sheet'); await tap(page, '#sheetBody .item[data-v="2234"]', 'Wheel 29er'); log((await text(page, '#snWheel')).includes('2234'), 'B: wheel size saved');
   await tap(page, '#snBuy', 'Which sensors'); const buy = await text(page, '#sheetBody'); log(buy.includes('HRM-Dual') && buy.includes('TICKR') && buy.includes('Polar H10') && buy.includes('FTMS'), 'B: recommends the straps, speed/cadence sets and FTMS'); await all3(page, 'B buy sheet'); await tap(page, '#byOk', 'Got it');
   await tap(page, '#trFtp', 'FTP'); await page.fill('#nsIn', '20'); await tap(page, '#nsOk', 'FTP Save'); log((await text(page, '#nsErr')).includes('30 to 600'), 'B: FTP out of range is refused');

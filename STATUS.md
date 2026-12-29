@@ -1,19 +1,19 @@
 # CrankPulse: status
 
-Last updated: Dec 25 2026 (v0.19 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 29 2026 (v0.19.1 on the test site; live is still v0.19). Before that: Dec 25 2026 (v0.19 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261225a (v0.19, layout fixes)** pushed Dec 25, same as live | **c12** (uploaded Dec 24, read-back matches, 7 settings kept) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261229a (v0.19.1, Bluefy pairing fix)** pushed Dec 29 | **c12** (uploaded Dec 24, read-back matches, 7 settings kept) |
 | Live | https://crankpulse.shotpulse.app | **cp-20261225a (v0.19)** pushed Dec 25 after Jeff's yes | **c12** (same file as test, uploaded Dec 24, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261225a, v0.19). `live/`: the live build (cp-20261225a, v0.19); changes go live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261229a, v0.19.1). `live/`: the live build (cp-20261225a, v0.19); changes go live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -284,3 +284,9 @@ Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last po
 - New tests: `layout-check.mjs` (the checker, from Jeff's layout-checker skill), `layout-selftest.mjs`, `layout.test.mjs` (parts A to F: main screens, every Settings pop-up, the ride pages, with a long email). It finds 58 problems in v0.18 (parts B to E) and none in v0.19.
 - teams.test had a fixed pretend date (Dec 17) against the real server clock, so its 7-day challenge failed from Dec 24 on. The test now sets both clocks; the app was right.
 - Not tested: a real iPhone.
+
+## v0.19.1 (Dec 29 2026): sensors would not pair in Bluefy
+- Jeff's report: a smart trainer and a heart rate strap both failed at once in Bluefy with "Pairing did not work". Cause: `ble.js` named services by number (0x180d, 0x1826). Chrome accepts that, Bluefy refuses the whole request before showing its list. Other open projects report the same fault and the same cure (openhammy/openHammy PR 9, ODRResearchGroup/BrianWeb PR 7).
+- Fix: full 128-bit names everywhere, one Bluetooth job at a time per sensor with an 8 s limit, and messages that show the browser's reason.
+- The old tests missed it because the fake radio accepted numbers. It now refuses them as Bluefy does; v0.19 fails the pairing test and v0.19.1 passes.
+- Waiting on Jeff: try his trainer and strap on the test site in Bluefy, then say yes to live. Not tested: a real iPhone, Bluefy itself, or a real sensor.

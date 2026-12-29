@@ -10,6 +10,10 @@
   const STATE = { on: 'Connected', connecting: 'Connecting…', lost: 'Reconnecting…', off: 'Not connected' };
   const KN = k => (B().KINDS[k] || { name: k }).name;
 
+  /* what to say when a sensor does not connect: the browser's reason helps to find the cause */
+  const noConn = d => d.name + ' did not connect (' + (d.err || 'no answer') + '). Close any other app that is using it, then tap it to try again.';
+  const noPair = e => 'Pairing did not work (' + B().why(e) + '). Try again, or send this with Report a problem.';
+
   /* ---------- sensors (Settings) ---------- */
   function sensorRows() {
     return B().list().map(d => '<div class="item"><button class="l snl" data-cn="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + STATE[d.state] + '</span>' + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</small></button><button class="mini" data-fx="' + U.esc(d.id) + '" aria-label="Forget ' + U.esc(d.name) + '">✕</button></div>').join('');
@@ -27,7 +31,7 @@
   function bindSensors() {
     const done = () => { A().save(); A().render(); };
     $$('button[data-fx]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.fx); A().sheet('<h3>Forget ' + U.esc(d ? d.name : 'sensor') + '?</h3><p class="dim">You can pair it again any time.</p><div class="row"><button class="btn" id="fxNo">Keep</button><button class="btn bad" id="fxYes">Forget</button></div>'); $('#fxNo').onclick = A().closeSheet; $('#fxYes').onclick = () => { B().forget(b.dataset.fx); A().closeSheet(); A().render(); }; }; });
-    $$('button[data-cn]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.cn); if (!d || d.state === 'on') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { A().toast(ok ? d.name + ' connected' : 'Could not connect. Is it awake and nearby?', 3500); A().render(); }).catch(() => A().render()); }; });
+    $$('button[data-cn]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.cn); if (!d || d.state === 'on') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { A().toast(ok ? d.name + ' connected' : noConn(d), ok ? 3500 : 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); A().render(); }); }; });
     $('#snAdd').onclick = addSensor;
     if ($('#snRadar')) $('#snRadar').onclick = () => CP.radar.settingsSheet();
     $('#snGear').onclick = () => CP.radar.gearSheet();
@@ -40,7 +44,7 @@
     if (!B().available()) return A().sheet('<h3>Bluetooth needs Bluefy</h3><p class="dim">On iPhone, Safari cannot use Bluetooth sensors. Install the free Bluefy browser from the App Store, open CrankPulse there and sign in, then pair your sensors. Your rides and settings sync through your account backup.</p><button class="btn pri" id="nbOk">OK</button>') || ($('#nbOk').onclick = A().closeSheet);
     A().sheet('<h3>Add a sensor</h3><p class="dim">Wake the sensor first: put on the strap, spin the wheel or pedals, or turn the trainer on.</p><div class="list">' + Object.keys(B().KINDS).map(k => '<button class="item" data-k="' + k + '"><span class="l"><b>' + KN(k) + '</b><small>' + B().KINDS[k].help + '</small></span><span class="r">›</span></button>').join('') + '</div><p></p><button class="btn" id="adNo">Cancel</button>');
     $('#adNo').onclick = A().closeSheet;
-    $$('#sheetBody .item[data-k]').forEach(b => { b.onclick = () => { A().closeSheet(); B().pair(b.dataset.k).then(r => { A().save(); if (r.none) { A().render(); A().sheet('<h3>Nothing to read</h3><p>' + U.esc(r.d.name) + ' connected, but it shares no standard Bluetooth signals. Either it is not your bike, or it talks only to its maker\'s own app.</p><p class="dim">Speed still works from GPS, and you can add a heart rate strap or a cadence sensor.</p><button class="btn pri" id="ebOk">OK</button>'); $('#ebOk').onclick = A().closeSheet; return; } A().toast(r.ok ? r.d.name + ' paired' : r.d.name + ' paired, but it did not connect. Tap it to try again.', 4000); A().render(); }).catch(e => { if (e && e.name !== 'NotFoundError') A().toast('Pairing did not work. Try again with the sensor awake.', 4000); }); }; });
+    $$('#sheetBody .item[data-k]').forEach(b => { b.onclick = () => { A().closeSheet(); B().pair(b.dataset.k).then(r => { A().save(); if (r.none) { A().render(); A().sheet('<h3>Nothing to read</h3><p>' + U.esc(r.d.name) + ' connected, but it shares no standard Bluetooth signals. Either it is not your bike, or it talks only to its maker\'s own app.</p><p class="dim">Speed still works from GPS, and you can add a heart rate strap or a cadence sensor.</p><button class="btn pri" id="ebOk">OK</button>'); $('#ebOk').onclick = A().closeSheet; return; } A().toast(r.ok ? r.d.name + ' paired' : noConn(r.d), r.ok ? 4000 : 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); }); }; });
   }
 
   /* ---------- training (Settings) ---------- */
@@ -161,7 +165,7 @@
       '<button class="item" id="icWk"><span class="l"><b>Workout</b><small>' + (w ? U.esc(wkLine(w)) : 'Ride freely, or follow a plan') + '</small></span><span class="r">' + (w ? U.esc(w.name) : 'None') + '</span></button></div></div>';
   }
   function bindIdle() {
-    $$('button[data-ic]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.ic); if (!d || d.state === 'on' || d.state === 'connecting') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { if (!ok) A().toast('Could not connect ' + d.name + '. Is it awake?', 3500); A().render(); }).catch(() => A().render()); }; });
+    $$('button[data-ic]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.ic); if (!d || d.state === 'on' || d.state === 'connecting') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { if (!ok) A().toast(noConn(d), 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); A().render(); }); }; });
     if ($('#icAdd')) $('#icAdd').onclick = addSensor;
     $('#icWk').onclick = () => pickWorkout(() => A().render());
   }

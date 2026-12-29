@@ -18,19 +18,26 @@
   const STALE = 5000;   // a reading older than this is dropped (the sensor stopped or went out of range)
 
   /* ---------- the Web Bluetooth transport ---------- */
+  /* Bluefy cannot read short numbers such as 0x180d: it refuses the whole request at once with a bare "2", before its list of devices opens.
+     Every browser accepts the full lowercase 128-bit name, so only those ever leave this file. */
+  const full = u => (typeof u === 'number' ? '0000' + u.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb' : u);
+  const OP_MS = 8000;   // a Bluetooth job that never answers must not block the ones behind it
   const web = {
     available: () => !!(root.navigator && navigator.bluetooth && navigator.bluetooth.requestDevice),
-    request: kind => navigator.bluetooth.requestDevice({ ...(KINDS[kind].svc ? { filters: [{ services: [KINDS[kind].svc] }] } : { acceptAllDevices: true }), optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc, U.radarSvc] }),
+    request: kind => navigator.bluetooth.requestDevice({ ...(KINDS[kind].svc ? { filters: [{ services: [full(KINDS[kind].svc)] }] } : { acceptAllDevices: true }), optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc, U.radarSvc].map(full) }),
     known: () => (navigator.bluetooth && navigator.bluetooth.getDevices ? navigator.bluetooth.getDevices().catch(() => []) : Promise.resolve([])),
     connect(dev, onGone) {
       dev.addEventListener('gattserverdisconnected', onGone);
       return dev.gatt.connect().then(srv => {
-        const chr = (s, c) => srv.getPrimaryService(s).then(x => x.getCharacteristic(c));
+        /* one job at a time: phones can fail when several Bluetooth jobs overlap on one device */
+        let q = Promise.resolve();
+        const job = f => { const p = q.then(() => new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('no answer')), OP_MS); f().then(res, rej).finally(() => clearTimeout(to)); })); q = p.catch(() => {}); return p; };
+        const chr = (s, c) => srv.getPrimaryService(full(s)).then(x => x.getCharacteristic(full(c)));
         return {
-          has: s => srv.getPrimaryService(s).then(() => true, () => false),
-          notify: (s, c, cb) => chr(s, c).then(ch => { ch.addEventListener('characteristicvaluechanged', e => cb(e.target.value)); return ch.startNotifications(); }),
-          read: (s, c) => chr(s, c).then(ch => ch.readValue()),
-          write: (s, c, bytes) => chr(s, c).then(ch => (ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes))),
+          has: s => job(() => srv.getPrimaryService(full(s))).then(() => true, () => false),
+          notify: (s, c, cb) => job(() => chr(s, c).then(ch => { ch.addEventListener('characteristicvaluechanged', e => cb(e.target.value)); return ch.startNotifications(); })),
+          read: (s, c) => job(() => chr(s, c).then(ch => ch.readValue())),
+          write: (s, c, bytes) => job(() => chr(s, c).then(ch => (ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes)))),
           close: () => { dev.removeEventListener('gattserverdisconnected', onGone); try { dev.gatt.disconnect(); } catch (e) {} }
         };
       });
@@ -87,6 +94,10 @@
   /* ERG holds a power (watts); level is a resistance 0-100%; sim follows a slope (percent grade) */
   Trainer.prototype.set = function (mode, target) { const ch = mode !== this.mode; this.mode = mode; this.target = target; if (ch) emit(); return this.apply(); };
 
+  /* the browser's own reason in a few words (Bluefy may give a bare number instead of an Error), and whether the person just closed the list */
+  const why = e => String((e && (e.message || e.name)) || (e == null || e === '' ? 'no reason given' : e)).slice(0, 80);
+  const cancelled = e => !!(e && e.name === 'NotFoundError') || /cancel/i.test(why(e));
+
   /* ---------- connecting ---------- */
   function attach(d) {
     if (!d.dev) return Promise.resolve(false);
@@ -116,7 +127,7 @@
         if (d.trainer && d.trainer.mode !== 'off') d.trainer.apply();
         return true;
       });
-    }).catch(e => { d.state = d.state === 'connecting' ? 'off' : d.state; d.err = String(e && e.message || e); emit(); return false; });
+    }).catch(e => { d.state = d.state === 'connecting' ? 'off' : d.state; d.err = why(e); emit(); return false; });
   }
   function lost(d) {
     d.link = null; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; d.trainer.busy = null; d.trainer.pend = false; }
@@ -159,7 +170,7 @@
   const trainer = () => { const d = list().find(x => x.kind === 'trainer' && x.state === 'on'); return d ? d.trainer : null; };
 
   CP.ble = {
-    KINDS, available: () => M.transport.available(), use: t => { M.transport = t; }, setup: (cfg, save) => { M.cfg = cfg; M.save = save; },
+    KINDS, why, cancelled, available: () => M.transport.available(), use: t => { M.transport = t; }, setup: (cfg, save) => { M.cfg = cfg; M.save = save; },
     pair, reconnect, connect, forget, list, values, trainer, ebikeBatt, on: f => { M.listeners.push(f); return () => { M.listeners = M.listeners.filter(x => x !== f); }; },
     state: () => M, Trainer
   };
