@@ -14,10 +14,14 @@
   const noConn = d => d.name + ' did not connect (' + (d.err || 'no answer') + '). Close any other app that is using it, then tap it to try again.';
   const noPair = e => 'Pairing did not work (' + B().why(e) + '). Try again, or send this with Report a problem.';
 
+  /* a strap can be connected without reading a pulse: say so, because the cure is different from a lost connection */
+  const stateOf = d => (d.state === 'on' && d.kind === 'hr' && d.pulse === false ? 'Connected, no pulse' : STATE[d.state]);
+  const hrHelp = d => (d.kind !== 'hr' || !(d.drops || d.noPulse) ? '' : '<p class="dim">Since you opened CrankPulse: connection lost <b>' + (d.drops || 0) + '</b> ×, no pulse read <b>' + (d.noPulse || 0) + '</b> ×.</p><p class="dim">' + ((d.drops || 0) >= (d.noPulse || 0) ? 'Connection lost: put the phone in front of you, close other apps and machines that use the strap, and try a new battery.' : 'No pulse: wet the pads, tighten the strap, and check that it sits just below the chest muscles.') + '</p>');
+
   /* one sensor: how it is doing, connect it, or unpair it (Settings and the Ride tab) */
   function sensorSheet(id) {
     const d = B().list().find(x => x.id === id); if (!d) return;
-    A().sheet('<h3>' + U.esc(d.name) + '</h3><p class="dim">' + KN(d.kind) + ' · ' + STATE[d.state] + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</p><p class="dim">Unpair it to stop CrankPulse using it, or to free it for another app or phone. You can pair it again any time.</p>' +
+    A().sheet('<h3>' + U.esc(d.name) + '</h3><p class="dim">' + KN(d.kind) + ' · ' + stateOf(d) + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</p>' + hrHelp(d) + '<p class="dim">Unpair it to stop CrankPulse using it, or to free it for another app or phone. You can pair it again any time.</p>' +
       (d.state === 'off' ? '<button class="btn pri" id="fxCn">Connect</button><p></p>' : '') + '<div class="row"><button class="btn" id="fxNo">Keep</button><button class="btn bad" id="fxYes">Unpair</button></div>');
     $('#fxNo').onclick = A().closeSheet;
     $('#fxYes').onclick = () => { B().forget(id); A().closeSheet(); A().toast(d.name + ' unpaired', 3000); A().render(); };
@@ -33,7 +37,7 @@
 
   /* ---------- sensors (Settings) ---------- */
   function sensorRows() {
-    return B().list().map(d => '<div class="item"><button class="l snl" data-cn="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + STATE[d.state] + '</span>' + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</small></button><button class="mini" data-fx="' + U.esc(d.id) + '" aria-label="Unpair ' + U.esc(d.name) + '">✕</button></div>').join('');
+    return B().list().map(d => '<div class="item"><button class="l snl" data-cn="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + stateOf(d) + '</span>' + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</small></button><button class="mini" data-fx="' + U.esc(d.id) + '" aria-label="Unpair ' + U.esc(d.name) + '">✕</button></div>').join('');
   }
   function sensorsHtml() {
     const s = S();
@@ -178,7 +182,7 @@
   function idleHtml() {
     const list = B().list(), w = byId(S().wkId);
     return '<div class="card"><div class="list">' +
-      list.map(d => '<div class="item"><button class="l snl" data-ic="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + (d.state === 'on' ? (d.batt != null ? d.batt + '% · ' : '') + 'On' : d.state === 'off' ? 'Tap to connect' : STATE[d.state]) + '</span></small></button><button class="mini" data-im="' + U.esc(d.id) + '" aria-label="Options for ' + U.esc(d.name) + '">⋯</button></div>').join('') +
+      list.map(d => '<div class="item"><button class="l snl" data-ic="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + (d.state === 'on' ? (d.batt != null ? d.batt + '% · ' : '') + (d.kind === 'hr' && d.pulse === false ? 'On, no pulse' : 'On') : d.state === 'off' ? 'Tap to connect' : STATE[d.state]) + '</span></small></button><button class="mini" data-im="' + U.esc(d.id) + '" aria-label="Options for ' + U.esc(d.name) + '">⋯</button></div>').join('') +
       '<button class="item" id="icAdd"><span class="l"><b>' + (list.length ? 'Add a sensor' : 'Sensors') + '</b><small>Heart rate, power, cadence, smart trainer</small></span><span class="r">' + (list.length ? '+' : 'Add') + '</span></button>' +
       '<button class="item" id="icWk"><span class="l"><b>Workout</b><small>' + (w ? U.esc(wkLine(w)) : 'Ride freely, or follow a plan') + '</small></span><span class="r">' + (w ? U.esc(w.name) : 'None') + '</span></button></div></div>';
   }
@@ -227,7 +231,7 @@
     $$('#trMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
     const L = { erg: ['Target power', String(cfg.erg), 'W'], level: ['Resistance', String(cfg.level), '%'], sim: ['Slope', cfg.sim.toFixed(1), '%'], off: ['Trainer', 'Free', ''] }[m];
     txt('tLb', L[0]); txt('tVal', CP.ride.workout() && m === 'erg' && tr && tr.target != null ? String(Math.round(tr.target)) : L[1]); txt('tUn', L[2]);
-    txt('tSt', !tr ? (B().list().some(d => d.kind === 'trainer') ? 'Trainer not connected. Tap it on the Ride tab to connect.' : 'No smart trainer paired. Add one in Settings, Sensors.') : tr.err && !tr.ok ? tr.err : m === 'erg' && CP.ride.workout() ? 'The workout sets the power' : 'Trainer connected');
+    txt('tSt', !tr ? (B().list().some(d => d.kind === 'trainer') ? 'Trainer not connected. Tap it on the Ride tab to connect.' : 'No smart trainer paired. Add one in Settings, Sensors.') : tr.err && !tr.ok ? tr.err : m !== 'off' && tr.res && !tr.res.ok ? (tr.res.code === 2 ? 'This trainer does not support ' + L[0].toLowerCase() + '. Try another mode.' : tr.res.code < 1 ? 'The trainer did not answer. Trying again.' : 'The trainer refused this setting.') : m === 'erg' && CP.ride.workout() ? 'The workout sets the power' : m !== 'off' && tr.res && tr.res.ok ? 'Trainer connected and following this setting' : 'Trainer connected');
     const tv = B().values(); txt('tPw', tv.pwr == null ? U.NA : U.int(tv.pwr)); txt('tSp', tv.spd == null ? U.NA : U.speed(tv.spd)); txt('tCd', tv.cad == null ? U.NA : U.int(tv.cad));
   }
   function bindTrainer() {

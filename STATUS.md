@@ -1,19 +1,19 @@
 # CrankPulse: status
 
-Last updated: Dec 29 2026 (v0.19.3 on the test site; live is still v0.19). Before that: Dec 25 2026 (v0.19 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
+Last updated: Dec 29 2026 (v0.19.4 on the test site; live is still v0.19). Before that: Dec 25 2026 (v0.19 on the test site and live). Before that: Dec 21 2026 (v0.7.2 = step 9: full test pass and layout check, with the fixes it found). All 9 build steps are done; the test site is ready for Jeff to try. Live site only after Jeff says yes.
 
 ## Installed right now
 (Dec 21 2026: v0.7 = step 8, see below. v0.6.1 = roads and family alerts. v0.6 = step 7. v0.5 = step 6. v0.4 = step 5. v0.3 = step 4. Before that v0.2.2 = v0.2 with Jeff's chosen logo 2B (tyre with tread, spokes, lime heartbeat line); logo options are kept in `source/logo-options/`; v0.2 installed through the webhook. Checked on the real test site: served page and Leaflet files are byte-identical to the build; signed in with an emailed code; fake-GPS ride, map, save and FIT download worked; no page errors or failed requests.)
 | Site | Address | App build | Loader | Check |
 |---|---|---|---|---|
-| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261229c (v0.19.3, Bluefy pairing and reconnecting, sensors on the Ride tab)** pushed Dec 29 | **c12** (uploaded Dec 24, read-back matches, 7 settings kept) |
+| Test | https://crankpulsetest.jeffscarcello.workers.dev | **cp-20261229d (v0.19.4, Bluefy pairing and reconnecting, heart rate drop-outs, trainer resistance)** pushed Dec 29 | **c12** (uploaded Dec 24, read-back matches, 7 settings kept) |
 | Live | https://crankpulse.shotpulse.app | **cp-20261225a (v0.19)** pushed Dec 25 after Jeff's yes | **c12** (same file as test, uploaded Dec 24, all settings kept, DEV_CODES not set; ORS_KEY moved to a Secret the same day, value never shown) |
 
 Updater: https://crankpulse-updater.jeffscarcello.workers.dev (u2, SHA-256 4bbe02b7…, installs test/ and live/, webhook `/hook` working, backup check every 5 min). Status page: that address.
 
 ## Newest files
 - `source/`: `index.html` (page + styles), `js/` (bikeart, avatar, profile, util, geo, gatt, recorder, export, training, store, fields, ble, map, coach, ride, history, goals, riders, progress, segments, teams, nav, routes, guide, live, safety, family, strava, help, app), `vendor/` (Leaflet), `sw.js`, `icon.svg`, `build.mjs` (joins the js files into one page), `version.json`, `workers/loader.js` (c10), `workers/updater.js` (u2), `tests/`.
-- `test/app.json` + `test/build.txt`: the test build (cp-20261229c, v0.19.3). `live/`: the live build (cp-20261225a, v0.19); changes go live only after Jeff's yes.
+- `test/app.json` + `test/build.txt`: the test build (cp-20261229d, v0.19.4). `live/`: the live build (cp-20261225a, v0.19); changes go live only after Jeff's yes.
 - `skill-uploads/` (not in git): the 8 skills as zips for Jeff to upload in Settings, Skills, on a computer.
 - `BUILD-BRIEF.md`, `NAME-CHECK.md`, `TRAININGPEAKS-APPLICATION.md` (answers for each box of TrainingPeaks' form).
 
@@ -301,3 +301,9 @@ Tests: `tests/browser/backup.test.mjs` (42 checks: there and back to the last po
 - Now: sensors are let go on `pagehide`; a refused connection is tried once more after 1 s; if it still fails the old handle is dropped, so the next tap opens Bluefy's list. Remembered sensors are tried one after the other, 5 s each, so a sleeping one does not block the rest. Errors say the step ("2, connecting").
 - The cause is worked out from the message and the code, and reproduced with a pretend Bluefy, not seen inside the real one.
 - Waiting on Jeff: close and reopen the page with both sensors on the test site, then his yes for live.
+
+## v0.19.4 (Dec 29 2026): heart rate drop-outs and trainer resistance
+- Jeff: his strap (iFit HRM) "goes in and out". Cause not known yet: it can be the radio link, or the strap losing the pulse. The strap's sheet (Ride tab, ⋯) now counts both separately and says what to do for each.
+- App side: a strap that is connected but silent for 12 s is reconnected; a lost sensor is tried at least every 5 s for 3 minutes (was up to 30 s); the last heart rate stays for 10 s (was 5 s).
+- Trainer: Resistance sent the percent as tenths, so 30% was level 3.0 on most trainers. It now reads the trainer's own range (0x2AD6) and tries the two-byte and one-byte forms. Off now gives control back; before, the trainer kept the last setting. The trainer page says whether the trainer accepted the setting. The trainer is only driven during a ride. ERG and Slope commands are unchanged.
+- Not tried on a real trainer or strap. Waiting on Jeff: the two counts after a ride, whether each trainer mode is felt, then his yes for live.

@@ -67,6 +67,8 @@
     control: () => new Uint8Array([0x00]),
     reset: () => new Uint8Array([0x01]),
     level: pct => new Uint8Array([0x04, Math.max(0, Math.min(255, Math.round(pct * 10 / 10)))]),
+    /* the same, from the trainer's own range (in tenths, as it reports it): one byte as the standard says, or two when the range does not fit in one */
+    levelIn: (pct, r, wide) => { let n = r.min + Math.max(0, Math.min(100, pct)) / 100 * (r.max - r.min); if (r.step > 1) n = r.min + Math.round((n - r.min) / r.step) * r.step; n = Math.round(Math.max(r.min, Math.min(r.max, n))); return new Uint8Array([0x04].concat(wide ? i16(n) : [Math.max(0, Math.min(255, n))])); },
     power: w => new Uint8Array([0x05].concat(i16(Math.max(0, Math.min(2000, w))))),
     start: () => new Uint8Array([0x07]),
     stop: () => new Uint8Array([0x08, 0x01]),

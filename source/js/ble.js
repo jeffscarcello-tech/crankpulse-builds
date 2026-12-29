@@ -15,7 +15,8 @@
     /* any e-bike: brands do not say "e-bike" in a standard way, so the list shows every device, and whatever standard signals the bike has are read */
     ebike: { name: 'E-bike', svc: null, help: 'Shows what your e-bike shares: speed, cadence, power, battery' }
   };
-  const STALE = 5000;   // a reading older than this is dropped (the sensor stopped or went out of range)
+  const STALE = 5000, STALE_HR = 10000;   // a reading older than this is dropped (the sensor stopped or went out of range); heart rate changes slowly, so a short gap keeps the last number
+  const SILENT_MS = 12000;   // a strap reports about every second; connected but silent this long means the link is dead
 
   /* ---------- the Web Bluetooth transport ---------- */
   /* Bluefy cannot read short numbers such as 0x180d: it refuses the whole request at once with a bare "2", before its list of devices opens.
@@ -58,12 +59,12 @@
   const ORDER = { pwr: ['power', 'ebike', 'trainer'], bal: ['power'], cad: ['power', 'csc', 'ebike', 'trainer'], spd: ['csc', 'ebike', 'trainer', 'power'], hr: ['hr', 'trainer'] };
   function values(t) {
     t = t == null ? now() : t; const out = {};
-    for (const k of Object.keys(ORDER)) { out[k] = null; for (const src of ORDER[k]) { const key = src + '.' + k; if (M.vals[key] != null && t - M.at[key] <= STALE) { out[k] = M.vals[key]; break; } } }
+    for (const k of Object.keys(ORDER)) { out[k] = null; for (const src of ORDER[k]) { const key = src + '.' + k; if (M.vals[key] != null && t - M.at[key] <= (k === 'hr' ? STALE_HR : STALE)) { out[k] = M.vals[key]; break; } } }
     return out;
   }
   function onData(d, kind, v) {
     const t = now();
-    if (kind === 'hr') { const m = G.parseHr(v); if (m.hr > 0) put('hr', { hr: m.hr }); }
+    if (kind === 'hr') { const m = G.parseHr(v); d.heard = Date.now(); d.retry = 0; const p = m.hr > 0; if (d.pulse !== p) { if (!p && d.pulse) d.noPulse = (d.noPulse || 0) + 1; d.pulse = p; emit(); } if (m.hr > 0) put('hr', { hr: m.hr }); }
     else if (kind === 'csc') { const m = G.parseCsc(v), o = d.revs.feed(m, t, (M.cfg().wheel || 2105) / 1000); put('csc', o); }
     else if (kind === 'power') { const m = G.parseCp(v), o = d.revs.feed(m, t, (M.cfg().wheel || 2105) / 1000); put('power', { pwr: Math.max(0, m.pwr), bal: m.balLeft, cad: o.cad, spd: o.spd }); }
     else if (kind === 'ebCsc') put('ebike', d.revs2.feed(G.parseCsc(v), t, (M.cfg().wheel || 2105) / 1000));
@@ -72,7 +73,7 @@
   }
 
   /* ---------- smart trainer control ---------- */
-  function Trainer(d) { this.d = d; this.mode = 'off'; this.target = null; this.feat = { power: true, level: true, sim: true }; this.range = { min: 0, max: 2000 }; this.q = Promise.resolve(); this.wait = null; this.ok = false; this.err = ''; this.sent = {}; }
+  function Trainer(d) { this.d = d; this.mode = 'off'; this.target = null; this.feat = { power: true, level: true, sim: true }; this.range = { min: 0, max: 2000 }; this.q = Promise.resolve(); this.wait = null; this.ok = false; this.err = ''; this.sent = {}; this.resRange = null; this.wide = false; this.res = null; }
   Trainer.prototype.cmd = function (bytes) {
     /* one command at a time: write, then wait (up to 3 s) for the trainer's answer to that command */
     const d = this.d, op = bytes[0];
@@ -91,13 +92,21 @@
     if (this.busy) { this.pend = true; return this.busy; }
     const m = this.mode, v = this.target; if (m === 'off' || v == null) return Promise.resolve();
     const key = m + ':' + (m === 'sim' ? v.toFixed(1) : Math.round(v)); if (this.sent.key === key) return Promise.resolve(); this.sent.key = key;
-    const go = () => (m === 'erg' ? this.cmd(G.CMD.power(v)) : m === 'level' ? this.cmd(G.CMD.level(v)) : this.cmd(G.CMD.sim(v))).then(r => { if (!r.ok) { this.sent.key = ''; if (r.code === 5) this.ok = false; } return r; });
+    const go = () => (m === 'erg' ? this.cmd(G.CMD.power(v)) : m === 'level' ? this.level(v) : this.cmd(G.CMD.sim(v))).then(r => { this.res = { mode: m, ok: r.ok, code: r.code }; if (!r.ok) { this.sent.key = ''; if (r.code === 5) this.ok = false; } return r; });
     const p = (this.ok ? go() : this.takeControl().then(ok => (ok ? go() : null)));
     this.busy = p.then(() => { this.busy = null; if (this.pend) { this.pend = false; return this.apply(); } }, () => { this.busy = null; });
     return this.busy;
   };
+  /* resistance in percent of the trainer's own range. Trainers disagree on one byte or two, so when one form is refused the other is tried, and what worked is kept */
+  Trainer.prototype.level = function (pct) {
+    const r = this.resRange; if (!r || !(r.max > r.min)) return this.cmd(G.CMD.level(pct));
+    return this.cmd(G.CMD.levelIn(pct, r, this.wide)).then(a => { if (a.ok || (a.code !== 3 && a.code !== 4)) return a; this.wide = !this.wide; return this.cmd(G.CMD.levelIn(pct, r, this.wide)).then(b => { if (!b.ok) this.wide = !this.wide; return b; }); });
+  };
   /* ERG holds a power (watts); level is a resistance 0-100%; sim follows a slope (percent grade) */
-  Trainer.prototype.set = function (mode, target) { const ch = mode !== this.mode; this.mode = mode; this.target = target; if (ch) emit(); return this.apply(); };
+  Trainer.prototype.set = function (mode, target) { const ch = mode !== this.mode; this.mode = mode; this.target = target; if (ch) { this.res = null; emit(); }
+    /* Off means free: give the control back, or the trainer keeps holding the last setting */
+    if (ch && mode === 'off' && this.ok) { this.ok = false; this.sent = {}; return this.cmd(G.CMD.reset()); }
+    return this.apply(); };
 
   /* the browser's own reason in a few words (Bluefy may give a bare number instead of an Error), and whether the person just closed the list */
   const why = e => String((e && (e.message || e.name)) || (e == null || e === '' ? 'no reason given' : e)).slice(0, 80);
@@ -127,10 +136,11 @@
         jobs.push(link.notify(U.ftmsSvc, U.bikeData, v => onData(d, 'bike', v)), link.notify(U.ftmsSvc, U.ftmsCtrl, v => tr.answer(v)));
         jobs.push(link.read(U.ftmsSvc, U.ftmsFeature).then(v => { tr.feat = G.parseFeature(v); }).catch(() => {}));
         jobs.push(link.read(U.ftmsSvc, U.pwrRange).then(v => { tr.range = G.parseRange(v); }).catch(() => {}));
+        jobs.push(link.read(U.ftmsSvc, U.resRange).then(v => { tr.resRange = G.parseRange(v); tr.wide = tr.resRange.max > 255; }).catch(() => {}));
       }
       if (k !== 'ebike') jobs.push(link.read(U.battSvc, U.battLevel).then(v => { d.batt = v.getUint8(0); }).catch(() => {}));
       return Promise.all(jobs.map((j, i) => (i === 0 ? j : j.catch(() => {})))).then(() => {
-        d.state = 'on'; d.retry = 0; emit();
+        d.state = 'on'; d.heard = Date.now(); if (k !== 'hr') d.retry = 0; emit();
         if (d.trainer && d.trainer.mode !== 'off') d.trainer.apply();
         return true;
       });
@@ -150,11 +160,18 @@
   function lost(d) {
     d.link = null; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; d.trainer.busy = null; d.trainer.pend = false; }
     if (d.kind === 'radar' && CP.radar) CP.radar.gone();
-    if (d.forgotten) return; d.state = 'lost'; emit();
-    /* try again by itself: 1 s, 2 s, 4 s ... up to every 30 s */
-    clearTimeout(d.rt); const wait = Math.min(30000, 1000 * Math.pow(2, d.retry || 0)); d.retry = (d.retry || 0) + 1;
+    if (d.forgotten) return; if (d.state === 'on') { d.drops = (d.drops || 0) + 1; d.lostAt = Date.now(); } d.pulse = null; d.state = 'lost'; emit();
+    /* try again by itself: 1 s, 2 s, 4 s, then every 5 s for the first 3 minutes, and after that up to every 30 s */
+    clearTimeout(d.rt); const wait = Math.min(Date.now() - (d.lostAt || 0) < 180000 ? 5000 : 30000, 1000 * Math.pow(2, d.retry || 0)); d.retry = (d.retry || 0) + 1;
     d.rt = setTimeout(() => { if (d.state === 'lost' && !d.forgotten) attach(d).then(ok => { if (!ok && !d.forgotten) lost(d); }); }, wait);
   }
+  /* a strap can stay "connected" on an iPhone and yet send nothing: close that link and connect again. When the page itself was asleep, start counting afresh. */
+  let seen = Date.now();
+  function watch() {
+    const t = Date.now(), slept = t - seen > 6000; seen = t;
+    Object.values(M.devs).forEach(d => { if (d.kind !== 'hr' || d.state !== 'on') return; if (slept) d.heard = t; else if (t - d.heard > SILENT_MS && d.link) { d.link.close(); lost(d); } });
+  }
+  if (root.document) setInterval(watch, 2000);
   function remember(d) { const c = M.cfg(); c.sensors = (c.sensors || []).filter(s => s.id !== d.id).concat([{ id: d.id, name: d.name, kind: d.kind }]); M.save(); }
   /* the pairing list: pick a device of this kind (needs a tap), connect, remember it */
   function pair(kind) {

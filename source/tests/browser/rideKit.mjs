@@ -127,6 +127,7 @@ export const BT_INIT = () => {
     if (this.uuid === 0x2a19) return view([this.dev.batt]);
     if (this.uuid === 0x2acc) return view([0x02, 0x40, 0, 0, 0x0c, 0x20, 0, 0]);
     if (this.uuid === 0x2ad8) return view([0, 0, 0xd0, 0x07, 1, 0]);
+    if (this.uuid === 0x2ad6 && bt.resRange) { const [a, b, s] = bt.resRange; return view([a & 255, a >> 8, b & 255, b >> 8, s & 255, s >> 8]); }
     throw new Error('not readable');
   };
   Chr.prototype.writeValueWithResponse = function (b) { return job(this.dev, () => this.put(b)); };
@@ -135,7 +136,7 @@ export const BT_INIT = () => {
     if (this.uuid !== 0x2ad9) return;
     const op = a[0]; let res = 1;
     if (op === 0x00) bt.controlled = true; else if (!bt.controlled) res = 5;
-    else if (op === 0x05) bt.erg = a[1] | (a[2] << 8), bt.mode = 'erg'; else if (op === 0x04) bt.level = a[1], bt.mode = 'level'; else if (op === 0x11) { let g = a[3] | (a[4] << 8); if (g > 32767) g -= 65536; bt.grade = g / 100; bt.mode = 'sim'; }
+    else if (op === 0x05) bt.erg = a[1] | (a[2] << 8), bt.mode = 'erg'; else if (op === 0x04) { if (bt.levelLen && a.length !== bt.levelLen) res = 3; else bt.level = a[1] | ((a[2] || 0) << 8), bt.mode = 'level'; } else if (op === 0x11) { let g = a[3] | (a[4] << 8); if (g > 32767) g -= 65536; bt.grade = g / 100; bt.mode = 'sim'; }
     if (bt.answer) setTimeout(() => this.send([0x80, op, res]), 5);
   };
   function Dev(id, name, svcs, batt) {

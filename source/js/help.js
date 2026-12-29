@@ -50,6 +50,7 @@
       ['Pair a sensor', 'Wake the sensor first: put on the strap, spin the wheel or pedals, or turn the trainer on. Then Settings, Sensors, <b>Add a sensor</b>, choose the kind and pick it from the list. It reconnects by itself on later rides. Add as many as you like, one at a time, such as a trainer and a heart rate strap for the same ride. You can also add them on the <b>Ride</b> tab.'],
       ['Unpair a sensor', 'On the <b>Ride</b> tab, tap <b>⋯</b> beside the sensor, then <b>Unpair</b>. Or go to Settings, Sensors and tap ✕ beside it.'],
       ['Wheel size', 'A speed sensor counts wheel turns, so CrankPulse needs your wheel size (Settings, Sensors, <b>Wheel size</b>, in mm). 2105 mm suits most 700x25c road tyres. Check the number printed on your tyre.'],
+      ['Heart rate cuts in and out', 'Tap the strap on the <b>Ride</b> tab, then ⋯, to see whether the connection drops or the strap loses your pulse. <b>Connection lost</b>: keep the phone in front of you, close other apps and machines that use the strap, and try a new battery. <b>No pulse</b>: wet the pads and tighten the strap. CrankPulse reconnects by itself.'],
       ['Riding on a smart trainer', 'Pair the trainer, pick <b>Indoor</b>, and start. Without a workout you set the resistance or a slope. With a workout in <b>ERG</b> mode, the trainer sets the power for each step, so you just pedal.']
     ]],
     ['training', 'Workouts, FTP and zones', [

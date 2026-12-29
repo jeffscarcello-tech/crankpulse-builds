@@ -68,6 +68,7 @@ t('trainer control commands are the bytes the FTMS standard asks for', () => {
   assert.deepEqual([...G.CMD.power(250)], [0x05, 0xfa, 0x00]); assert.deepEqual([...G.CMD.power(5000)], [0x05, 0xd0, 0x07]);
   assert.deepEqual([...G.CMD.sim(5.5)], [0x11, 0, 0, 0x26, 0x02, 40, 51]); assert.deepEqual([...G.CMD.sim(-3)], [0x11, 0, 0, 0xd4, 0xfe, 40, 51]);
   assert.deepEqual([...G.CMD.level(30)], [0x04, 30]);
+  assert.deepEqual([...G.CMD.levelIn(30, { min: 0, max: 1000, step: 10 }, true)], [0x04, 0x2c, 0x01]); assert.deepEqual([...G.CMD.levelIn(50, { min: 10, max: 200, step: 10 })], [0x04, 110]);
   const ok = G.parseCtrl(B([0x80, 0x05, 0x01])); assert.ok(ok.reply && ok.ok && ok.op === 5);
   const no = G.parseCtrl(B([0x80, 0x11, 0x02])); assert.ok(!no.ok); assert.equal(G.RESULT[no.code], 'not supported');
   const f = G.parseFeature(B([0, 0, 0, 0, 0x0c, 0x20, 0, 0])); assert.ok(f.power && f.level && f.sim);

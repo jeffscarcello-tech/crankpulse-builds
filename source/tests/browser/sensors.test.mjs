@@ -133,6 +133,33 @@ console.log('\n=== B4. closing and reopening the page ===');
   log(errs.length === 0, 'B4: no page errors', errs.join(' | '));
 }
 
+/* ===================== B5. a strap that cuts out, and real resistance ===================== */
+console.log('\n=== B5. heart rate drop-outs and trainer resistance ===');
+{
+  const { page, errs } = await phone('b5@example.com', 393, 852); await page.waitForSelector('#icAdd');
+  const add = async k => { await tap(page, '#icAdd'); await tap(page, '#sheetBody .item[data-k="' + k + '"]'); await page.waitForTimeout(400); };
+  const st = () => page.evaluate(() => { const d = CP.ble.list().find(x => x.id === 'strap'); return { state: d.state, drops: d.drops || 0, noPulse: d.noPulse || 0 }; });
+  await page.evaluate(() => { window.__bt.resRange = [0, 1000, 10]; }); await add('hr'); await add('trainer');
+  await page.evaluate(() => { const r = Date.now(); window.__cpNow = () => r; window.__bt.tick(1); });
+  const hrAt = ms => page.evaluate(m => { const r = window.__cpNow(); return CP.ble.values(r + m).hr; }, ms);
+  log(await hrAt(8000) === 140 && await hrAt(11000) === null, 'B5: a short gap keeps the number, a long one clears it');
+  await page.evaluate(() => { window.__bt.hr = 0; window.__bt.tick(1); }); await page.waitForTimeout(100);
+  log((await st()).noPulse === 1 && (await st()).state === 'on' && (await st()).drops === 0, 'B5: connected without a pulse is not counted as a lost connection');
+  await tap(page, 'button[data-im="strap"]'); log(/no pulse/i.test(await page.textContent('#sheetBody')) && /wet the pads/.test(await page.textContent('#sheetBody')), 'B5: the sheet says no pulse and what to do'); await page.screenshot({ path: (process.env.SHOTS || '/tmp') + '/b5-strap.png' }); await tap(page, '#fxNo');
+  /* connected but silent: the link is closed and made again by itself */
+  await page.evaluate(() => { window.__bt.hr = 140; window.__bt.tick(1); window.__bt.log.length = 0; });
+  log(await page.waitForFunction(() => window.__bt.log.includes('disconnect strap') && window.__bt.log.includes('connect strap') && CP.ble.list().find(d => d.id === 'strap').state === 'on', null, { timeout: 22000 }).then(() => true, () => false), 'B5: a silent strap is reconnected by itself');
+  log((await st()).drops === 1 && await page.evaluate(() => !window.__bt.log.includes('disconnect kickr')), 'B5: the drop is counted and the trainer is left alone');
+  await page.evaluate(() => window.__bt.tick(1)); log(await page.evaluate(() => CP.ble.values().hr) === 140, 'B5: heart rate is back');
+  /* resistance as a share of the trainer's own range, in either form; Off lets go */
+  const set = (m, v) => page.evaluate(async ([a, b]) => { const t = CP.ble.trainer(); await t.set(a, b); await new Promise(r => setTimeout(r, 60)); return { level: window.__bt.level, res: t.res, last: window.__bt.writes[window.__bt.writes.length - 1] }; }, [m, v]);
+  let r = await set('level', 30); log(r.level === 300 && r.res.ok, 'B5: 30% is 30% of the range the trainer reports', JSON.stringify(r));
+  await page.evaluate(() => { window.__bt.levelLen = 2; }); r = await set('level', 20); log(r.res.ok && r.last.length === 2, 'B5: a trainer that wants the short form gets it', JSON.stringify(r));
+  r = await set('off', null); log(r.last.length === 1 && r.last[0] === 1, 'B5: Off gives control back', JSON.stringify(r));
+  await page.evaluate(() => { window.__bt.controlled = false; }); r = await set('erg', 180); log(await page.evaluate(() => window.__bt.erg) === 180 && r.res.ok, 'B5: ERG works again after Off');
+  log(errs.length === 0, 'B5: no page errors', errs.join(' | '));
+}
+
 /* ===================== C. indoor workout driving the trainer ===================== */
 console.log('\n=== C. indoor workout on the smart trainer ===');
 {
@@ -185,7 +212,7 @@ console.log('\n=== C. indoor workout on the smart trainer ===');
   await page.waitForTimeout(1300); await ride(page, 2);
   log(await page.evaluate(() => CP.ble.list().find(d => d.id === 'kickr').state === 'on') && (await page.evaluate(() => window.__bt.writes.filter(w => w[0] === 0).length)) > c0, 'C: it reconnects and takes control again');
   /* a quiet sensor goes blank after 5 s, and indoor speed */
-  await page.evaluate(() => { window.__bt.quiet.strap = true; }); await ride(page, 7); log((await cellVal(page, 'hr')) === '--', 'C: heart rate blanks when the strap goes quiet');
+  await page.evaluate(() => { window.__bt.quiet.strap = true; }); await ride(page, 12); log((await cellVal(page, 'hr')) === '--', 'C: heart rate blanks when the strap stays quiet for over 10 s');
   await page.evaluate(() => { window.__bt.quiet.strap = false; }); await ride(page, 2); log((await cellVal(page, 'hr')) === '140', 'C: and comes back');
   /* heart-rate alert (set to 170 in B) */
   await page.evaluate(() => { window.__bt.hr = 176; }); await ride(page, 12); log((await text(page, '#rAlert')).includes('Heart rate high'), 'C: heart rate above 170 for 10 s gives an alert');
