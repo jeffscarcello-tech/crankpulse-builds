@@ -14,9 +14,26 @@
   const noConn = d => d.name + ' did not connect (' + (d.err || 'no answer') + '). Close any other app that is using it, then tap it to try again.';
   const noPair = e => 'Pairing did not work (' + B().why(e) + '). Try again, or send this with Report a problem.';
 
+  /* one sensor: how it is doing, connect it, or unpair it (Settings and the Ride tab) */
+  function sensorSheet(id) {
+    const d = B().list().find(x => x.id === id); if (!d) return;
+    A().sheet('<h3>' + U.esc(d.name) + '</h3><p class="dim">' + KN(d.kind) + ' · ' + STATE[d.state] + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</p><p class="dim">Unpair it to stop CrankPulse using it, or to free it for another app or phone. You can pair it again any time.</p>' +
+      (d.state === 'off' ? '<button class="btn pri" id="fxCn">Connect</button><p></p>' : '') + '<div class="row"><button class="btn" id="fxNo">Keep</button><button class="btn bad" id="fxYes">Unpair</button></div>');
+    $('#fxNo').onclick = A().closeSheet;
+    $('#fxYes').onclick = () => { B().forget(id); A().closeSheet(); A().toast(d.name + ' unpaired', 3000); A().render(); };
+    if ($('#fxCn')) $('#fxCn').onclick = () => { A().closeSheet(); connectOne(d); };
+  }
+  function connectOne(d) {
+    if (d.state === 'connecting') return;
+    if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000);
+    B().connect(d.id).then(ok => { A().toast(ok ? d.name + ' connected' : noConn(d), ok ? 3500 : 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); A().render(); });
+  }
+  /* tapping a sensor connects it when it is off, and otherwise opens its sheet */
+  const tapSensor = id => { const d = B().list().find(x => x.id === id); if (d) d.state === 'off' ? connectOne(d) : sensorSheet(id); };
+
   /* ---------- sensors (Settings) ---------- */
   function sensorRows() {
-    return B().list().map(d => '<div class="item"><button class="l snl" data-cn="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + STATE[d.state] + '</span>' + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</small></button><button class="mini" data-fx="' + U.esc(d.id) + '" aria-label="Forget ' + U.esc(d.name) + '">✕</button></div>').join('');
+    return B().list().map(d => '<div class="item"><button class="l snl" data-cn="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + STATE[d.state] + '</span>' + (d.batt != null ? ' · battery ' + d.batt + '%' : '') + '</small></button><button class="mini" data-fx="' + U.esc(d.id) + '" aria-label="Unpair ' + U.esc(d.name) + '">✕</button></div>').join('');
   }
   function sensorsHtml() {
     const s = S();
@@ -30,8 +47,8 @@
   }
   function bindSensors() {
     const done = () => { A().save(); A().render(); };
-    $$('button[data-fx]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.fx); A().sheet('<h3>Forget ' + U.esc(d ? d.name : 'sensor') + '?</h3><p class="dim">You can pair it again any time.</p><div class="row"><button class="btn" id="fxNo">Keep</button><button class="btn bad" id="fxYes">Forget</button></div>'); $('#fxNo').onclick = A().closeSheet; $('#fxYes').onclick = () => { B().forget(b.dataset.fx); A().closeSheet(); A().render(); }; }; });
-    $$('button[data-cn]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.cn); if (!d || d.state === 'on') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { A().toast(ok ? d.name + ' connected' : noConn(d), ok ? 3500 : 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); A().render(); }); }; });
+    $$('button[data-fx]').forEach(b => { b.onclick = () => sensorSheet(b.dataset.fx); });
+    $$('button[data-cn]').forEach(b => { b.onclick = () => tapSensor(b.dataset.cn); });
     $('#snAdd').onclick = addSensor;
     if ($('#snRadar')) $('#snRadar').onclick = () => CP.radar.settingsSheet();
     $('#snGear').onclick = () => CP.radar.gearSheet();
@@ -161,11 +178,13 @@
   function idleHtml() {
     const list = B().list(), w = byId(S().wkId);
     return '<div class="card"><div class="list">' +
-      (list.length ? list.map(d => '<button class="item" data-ic="' + U.esc(d.id) + '"><span class="l"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + '</small></span><span class="r sn-' + d.state + '">' + (d.state === 'on' ? (d.batt != null ? d.batt + '% · ' : '') + 'On' : d.state === 'off' ? 'Tap to connect' : STATE[d.state]) + '</span></button>').join('') : '<button class="item" id="icAdd"><span class="l"><b>Sensors</b><small>Heart rate, power, cadence, smart trainer</small></span><span class="r">Add</span></button>') +
+      list.map(d => '<div class="item"><button class="l snl" data-ic="' + U.esc(d.id) + '"><b>' + U.esc(d.name) + '</b><small>' + KN(d.kind) + ' · <span class="sn-' + d.state + '">' + (d.state === 'on' ? (d.batt != null ? d.batt + '% · ' : '') + 'On' : d.state === 'off' ? 'Tap to connect' : STATE[d.state]) + '</span></small></button><button class="mini" data-im="' + U.esc(d.id) + '" aria-label="Options for ' + U.esc(d.name) + '">⋯</button></div>').join('') +
+      '<button class="item" id="icAdd"><span class="l"><b>' + (list.length ? 'Add a sensor' : 'Sensors') + '</b><small>Heart rate, power, cadence, smart trainer</small></span><span class="r">' + (list.length ? '+' : 'Add') + '</span></button>' +
       '<button class="item" id="icWk"><span class="l"><b>Workout</b><small>' + (w ? U.esc(wkLine(w)) : 'Ride freely, or follow a plan') + '</small></span><span class="r">' + (w ? U.esc(w.name) : 'None') + '</span></button></div></div>';
   }
   function bindIdle() {
-    $$('button[data-ic]').forEach(b => { b.onclick = () => { const d = B().list().find(x => x.id === b.dataset.ic); if (!d || d.state === 'on' || d.state === 'connecting') return; if (!B().available()) return A().toast('Open CrankPulse in Bluefy to connect Bluetooth sensors', 4000); B().connect(d.id).then(ok => { if (!ok) A().toast(noConn(d), 7000); A().render(); }).catch(e => { if (!B().cancelled(e)) A().toast(noPair(e), 7000); A().render(); }); }; });
+    $$('button[data-ic]').forEach(b => { b.onclick = () => tapSensor(b.dataset.ic); });
+    $$('button[data-im]').forEach(b => { b.onclick = () => sensorSheet(b.dataset.im); });
     if ($('#icAdd')) $('#icAdd').onclick = addSensor;
     $('#icWk').onclick = () => pickWorkout(() => A().render());
   }

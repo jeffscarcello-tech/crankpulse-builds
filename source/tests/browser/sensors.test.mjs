@@ -90,6 +90,24 @@ let saved;
   saved = await page.evaluate(() => JSON.parse(localStorage.cp_state).ride); await ctx.close();
 }
 
+/* ===================== B3. trainer, then strap, then unpair, all from the Ride tab ===================== */
+console.log('\n=== B3. several sensors from the Ride tab ===');
+{
+  const { page, errs } = await phone('b3@example.com', 375, 667); await page.waitForSelector('#icAdd');
+  const add = async (k, n) => { await tap(page, '#icAdd', 'Ride: add a sensor'); await tap(page, '#sheetBody .item[data-k="' + k + '"]'); await page.waitForFunction(x => document.querySelector('#main').textContent.includes(x), n, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(150); };
+  await add('trainer', 'KICKR'); log(!!(await page.$('#icAdd')) && (await text(page, '#icAdd')).includes('Add a sensor'), 'B3: with a trainer paired, the Ride tab still offers Add a sensor');
+  await add('hr', 'TICKR'); log(await page.evaluate(() => CP.ble.list().filter(d => d.state === 'on').length === 2), 'B3: trainer and heart-rate strap connected together'); await all3(page, 'B3 ride tab');
+  await page.screenshot({ path: SHOTS + '/sn-b4-ride-tab.png' });
+  await page.evaluate(() => window.__bt.tick(1)); const v = await page.evaluate(() => CP.ble.values()); log(v.hr === 140 && v.pwr === 200, 'B3: heart rate and trainer power arrive together (' + v.hr + ', ' + v.pwr + ')');
+  await tap(page, 'button[data-ic="strap"]', 'Ride: tap a connected sensor'); log(await sheetOpen(page), 'B3: tapping a connected sensor opens its options'); await tap(page, '#fxNo');
+  await tap(page, 'button[data-im="kickr"]', 'Ride: sensor options'); await all3(page, 'B3 options'); await page.screenshot({ path: SHOTS + '/sn-b5-options.png' }); await tap(page, '#fxYes', 'Unpair'); await page.waitForTimeout(100);
+  log(await page.evaluate(() => !document.querySelector('#main').textContent.includes('KICKR') && !window.__bt.devs.kickr.gatt.connected && window.__bt.devs.strap.gatt.connected && JSON.parse(localStorage.cp_state).ride.sensors.length === 1), 'B3: the trainer is unpaired and let go, the strap stays');
+  await add('trainer', 'KICKR'); log(await page.evaluate(() => CP.ble.list().filter(d => d.state === 'on').length === 2), 'B3: the trainer pairs again');
+  /* disconnected after a reload: Connect and Unpair are both there */
+  await page.evaluate(() => { localStorage.setItem('__btNoKnown', '1'); }); await page.reload({ waitUntil: 'networkidle' }); await tap(page, 'button[data-im="strap"]'); await all3(page, 'B3 options, off'); await tap(page, '#fxCn', 'Connect from options'); await page.waitForTimeout(250);
+  log(await page.evaluate(() => CP.ble.list().find(d => d.id === 'strap').state === 'on'), 'B3: Connect in the options works'); log(errs.length === 0, 'B3: no page errors', errs.join(' | '));
+}
+
 /* ===================== C. indoor workout driving the trainer ===================== */
 console.log('\n=== C. indoor workout on the smart trainer ===');
 {
