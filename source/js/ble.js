@@ -21,14 +21,19 @@
   /* Bluefy cannot read short numbers such as 0x180d: it refuses the whole request at once with a bare "2", before its list of devices opens.
      Every browser accepts the full lowercase 128-bit name, so only those ever leave this file. */
   const full = u => (typeof u === 'number' ? '0000' + u.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb' : u);
-  const OP_MS = 8000;   // a Bluetooth job that never answers must not block the ones behind it
+  const CONN_MS = 15000, OP_MS = 8000;   // a Bluetooth job that never answers must not block the ones behind it
   const web = {
     available: () => !!(root.navigator && navigator.bluetooth && navigator.bluetooth.requestDevice),
     request: kind => navigator.bluetooth.requestDevice({ ...(KINDS[kind].svc ? { filters: [{ services: [full(KINDS[kind].svc)] }] } : { acceptAllDevices: true }), optionalServices: [U.battSvc, U.hrSvc, U.cscSvc, U.cpSvc, U.ftmsSvc, U.radarSvc].map(full) }),
     known: () => (navigator.bluetooth && navigator.bluetooth.getDevices ? navigator.bluetooth.getDevices().catch(() => []) : Promise.resolve([])),
-    connect(dev, onGone) {
-      dev.addEventListener('gattserverdisconnected', onGone);
-      return dev.gatt.connect().then(srv => {
+    /* let go of a device, so that it can be listed and connected again (a device that is still held does not show in the list) */
+    free(dev) { if (dev.__gone) { dev.removeEventListener('gattserverdisconnected', dev.__gone); dev.__gone = null; } try { dev.gatt.disconnect(); } catch (e) {} },
+    connect(dev, onGone, ms) {
+      if (dev.__gone) dev.removeEventListener('gattserverdisconnected', dev.__gone);
+      dev.__gone = onGone; dev.addEventListener('gattserverdisconnected', onGone);
+      /* an iPhone waits for ever for a sensor that is asleep, so stop waiting after a while */
+      const up = new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('no answer')), ms || CONN_MS); Promise.resolve().then(() => dev.gatt.connect()).then(res, e => rej(new Error(why(e) + ', connecting'))).finally(() => clearTimeout(to)); });
+      return up.then(srv => {
         /* one job at a time: phones can fail when several Bluetooth jobs overlap on one device */
         let q = Promise.resolve();
         const job = f => { const p = q.then(() => new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('no answer')), OP_MS); f().then(res, rej).finally(() => clearTimeout(to)); })); q = p.catch(() => {}); return p; };
@@ -38,7 +43,7 @@
           notify: (s, c, cb) => job(() => chr(s, c).then(ch => { ch.addEventListener('characteristicvaluechanged', e => cb(e.target.value)); return ch.startNotifications(); })),
           read: (s, c) => job(() => chr(s, c).then(ch => ch.readValue())),
           write: (s, c, bytes) => job(() => chr(s, c).then(ch => (ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes)))),
-          close: () => { dev.removeEventListener('gattserverdisconnected', onGone); try { dev.gatt.disconnect(); } catch (e) {} }
+          close: () => web.free(dev)
         };
       });
     }
@@ -99,10 +104,12 @@
   const cancelled = e => !!(e && e.name === 'NotFoundError') || /cancel/i.test(why(e));
 
   /* ---------- connecting ---------- */
-  function attach(d) {
+  function attach(d, ms) {
     if (!d.dev) return Promise.resolve(false);
+    const dev = d.dev;
     d.state = 'connecting'; emit();
-    return M.transport.connect(d.dev, () => lost(d)).then(link => {
+    return M.transport.connect(dev, () => lost(d), ms).then(link => {
+      if (d.forgotten) { link.close(); return false; }
       d.link = link; d.revs = new G.Revs(); const k = d.kind, jobs = [];
       if (k === 'hr') jobs.push(link.notify(U.hrSvc, U.hrMeas, v => onData(d, 'hr', v)));
       if (k === 'csc') jobs.push(link.notify(U.cscSvc, U.cscMeas, v => onData(d, 'csc', v)));
@@ -127,7 +134,18 @@
         if (d.trainer && d.trainer.mode !== 'off') d.trainer.apply();
         return true;
       });
-    }).catch(e => { d.state = d.state === 'connecting' ? 'off' : d.state; d.err = why(e); emit(); return false; });
+    }).catch(e => { d.link = null; if (M.transport.free) M.transport.free(dev); d.state = d.state === 'connecting' ? 'off' : d.state; d.err = why(e); emit(); return false; });
+  }
+  /* connect, and try once more after a refusal (a sensor the last page still held needs a moment). When both fail the handle is thrown away:
+     Bluefy can hand back a device from an earlier visit that never connects, and only a fresh pick from its list works, so the next tap opens the list. */
+  function open(d, ms) {
+    if (d.trying) return d.trying;
+    const p = attach(d, ms).then(ok => {
+      if (ok || d.forgotten || d.err === 'nosignals' || d.err === 'no answer') return ok;
+      d.state = 'connecting'; emit();
+      return new Promise(r => setTimeout(r, 1000)).then(() => (d.forgotten ? false : attach(d, ms)));
+    }).then(ok => { d.trying = null; if (!ok) d.dev = null; return ok; });
+    d.trying = p; return p;
   }
   function lost(d) {
     d.link = null; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; d.trainer.busy = null; d.trainer.pend = false; }
@@ -143,26 +161,31 @@
     if (!M.transport.available()) return Promise.reject(new Error('nobt'));
     return M.transport.request(kind).then(dev => {
       const id = dev.id || dev.name, d = M.devs[id] || (M.devs[id] = { id, name: dev.name || KINDS[kind].name, kind, state: 'off' });
-      d.dev = dev; d.kind = kind; d.name = dev.name || d.name; d.forgotten = false; remember(d); d.err = null; return attach(d).then(ok => { const none = !ok && d.err === 'nosignals'; if (none) forget(id); return { ok, d, none }; });
+      d.dev = dev; d.kind = kind; d.name = dev.name || d.name; d.forgotten = false; remember(d); d.err = null; return open(d).then(ok => { const none = !ok && d.err === 'nosignals'; if (none) forget(id); return { ok, d, none }; });
     });
   }
   /* reconnect the remembered sensors without a tap, where the browser allows it */
   function reconnect() {
     const saved = M.cfg().sensors || []; saved.forEach(s => { if (!M.devs[s.id]) M.devs[s.id] = { id: s.id, name: s.name, kind: s.kind, state: 'off' }; });
     if (!M.transport.available()) return Promise.resolve(0);
-    return M.transport.known().then(list => Promise.all((list || []).map(dev => { const d = M.devs[dev.id]; if (!d || d.state === 'on' || d.state === 'connecting') return false; d.dev = dev; return attach(d); }))).then(r => r.filter(Boolean).length).catch(() => 0);
+    /* one after the other, and not for long: a sensor that is asleep must not hold up the rest */
+    return M.transport.known().then(async list => { let n = 0; for (const dev of list || []) { const d = M.devs[dev.id]; if (!d || d.state !== 'off' || d.trying || d.picking) continue; d.dev = dev; if (await open(d, 5000)) n++; } return n; }).catch(() => 0);
   }
   /* reconnect one remembered sensor with a tap (when the browser forgets devices between visits) */
   function connect(id) {
     const d = M.devs[id]; if (!d) return Promise.resolve(false);
-    if (d.dev) return attach(d);
-    return M.transport.request(d.kind).then(dev => { if ((dev.id || dev.name) !== id) { const n = M.devs[dev.id] || { id: dev.id, kind: d.kind, state: 'off' }; n.dev = dev; n.name = dev.name || d.name; M.devs[dev.id] = n; forget(id); remember(n); return attach(n); } d.dev = dev; return attach(d); });
+    if (d.dev) return open(d);
+    d.picking = true;
+    return M.transport.request(d.kind).finally(() => { d.picking = false; }).then(dev => { if ((dev.id || dev.name) !== id) { const n = M.devs[dev.id] || { id: dev.id, kind: d.kind, state: 'off' }; n.dev = dev; n.name = dev.name || d.name; M.devs[dev.id] = n; forget(id); remember(n); return open(n).then(ok => { d.err = n.err; return ok; }); } d.dev = dev; return open(d); });
   }
   function forget(id) {
     const d = M.devs[id]; if (d) { d.forgotten = true; clearTimeout(d.rt); if (d.link) d.link.close(); d.link = null; delete M.devs[id]; }
     const c = M.cfg(); c.sensors = (c.sensors || []).filter(s => s.id !== id); M.save();
     Object.keys(M.vals).forEach(k => { if (d && k.startsWith(d.kind + '.')) delete M.vals[k]; }); emit();
   }
+  /* leaving the page: let go of every sensor, or the phone keeps holding it and it cannot be connected next time */
+  function leave() { Object.values(M.devs).forEach(d => { clearTimeout(d.rt); if (!d.dev || d.state === 'off') return; if (d.link) d.link.close(); else if (M.transport.free) M.transport.free(d.dev); d.link = null; d.state = 'off'; if (d.trainer) { d.trainer.ok = false; d.trainer.sent = {}; } }); }
+  if (root.addEventListener) { root.addEventListener('pagehide', leave); root.addEventListener('pageshow', e => { if (e.persisted) reconnect(); }); }
   function list() { reconnectList(); return Object.keys(M.devs).map(k => M.devs[k]); }
   function reconnectList() { (M.cfg().sensors || []).forEach(s => { if (!M.devs[s.id]) M.devs[s.id] = { id: s.id, name: s.name, kind: s.kind, state: 'off' }; }); }
   /* the e-bike's battery, only while it is connected */

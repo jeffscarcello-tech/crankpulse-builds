@@ -140,7 +140,12 @@ export const BT_INIT = () => {
   };
   function Dev(id, name, svcs, batt) {
     this.id = id; this.name = name; this.svcs = svcs; this.batt = batt; this.l = []; this.chr = {}; const d = this;
-    this.gatt = { connected: false, connect: async () => { if (bt.refuse[id]) throw new Error('connect failed'); d.gatt.connected = true; bt.log.push('connect ' + id); return srv; }, disconnect: () => { d.gatt.connected = false; } };
+    this.gatt = { connected: false, connect: async () => {
+      if ((localStorage.getItem('__btHang') || '').split(',').includes(id)) return new Promise(() => {});                    // asleep: the phone waits for ever
+      if (localStorage.getItem('__btStale') && !d.picked) { bt.stale = (bt.stale || 0) + 1; throw 2; }                     // Bluefy: a device remembered from an earlier visit does not connect
+      if (d.failOnce) { d.failOnce = false; throw 2; }
+      if (localStorage.getItem('__btHold')) localStorage.setItem('__btHeld:' + id, '1');
+      if (bt.refuse[id]) throw new Error('connect failed'); d.gatt.connected = true; bt.log.push('connect ' + id); return srv; }, disconnect: () => { d.gatt.connected = false; localStorage.removeItem('__btHeld:' + id); bt.log.push('disconnect ' + id); } };
     const srv = { getPrimaryService: n => job(d, () => { const u = key(n); if (!svcs.includes(u) && (u !== S.batt || svcs.includes('none'))) throw new Error('no service'); return { getCharacteristic: m => job(d, () => { const c = key(m); return d.chr[c] || (d.chr[c] = new Chr(d, c)); }) }; }) };
   }
   Dev.prototype.addEventListener = function (n, f) { this.l.push(f); };
@@ -167,7 +172,9 @@ export const BT_INIT = () => {
   };
   bt.known = JSON.parse(localStorage.getItem('__btKnown') || '[]'); bt.allowKnown = !localStorage.getItem('__btNoKnown');
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: {
-    requestDevice: async o => { (o.optionalServices || []).forEach(key); const svc = o.acceptAllDevices ? 'all' : key(o.filters[0].services[0]); bt.requests.push(svc); if (bt.failPick) throw bt.failPick; if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } return bt.devs[svc === 'all' ? bt.ebike : pick(svc)]; },
+    requestDevice: async o => { (o.optionalServices || []).forEach(key); const svc = o.acceptAllDevices ? 'all' : key(o.filters[0].services[0]); bt.requests.push(svc); if (bt.failPick) throw bt.failPick; if (bt.cancel) { const e = new Error('cancelled'); e.name = 'NotFoundError'; throw e; } const got = bt.devs[svc === 'all' ? bt.ebike : pick(svc)];
+      if (localStorage.getItem('__btHeld:' + got.id) && !got.gatt.connected) { const e = new Error('not in the list: the phone still holds it from the closed page'); e.name = 'NotFoundError'; throw e; }
+      got.picked = true; return got; },
     getDevices: async () => (bt.allowKnown ? (bt.known || []).map(id => bt.devs[id]) : [])
   } });
 };

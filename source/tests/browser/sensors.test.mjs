@@ -60,7 +60,7 @@ let saved;
   log(await page.evaluate(() => !window.__bt.badNames && !window.__bt.overlaps), 'B: every service is asked for by its full name, one job at a time', await page.evaluate(() => 'bad names ' + window.__bt.badNames + ', overlaps ' + window.__bt.overlaps));
   await page.evaluate(() => { window.__bt.failPick = 2; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add, refused'); await page.waitForTimeout(150);
   const why = await text(page, '#toast'); log(why.includes('did not work') && why.includes('(2)') && !why.includes('awake'), 'B: a refused pairing shows the browser\'s reason and does not blame the sensor (' + why + ')'); await page.evaluate(() => { window.__bt.failPick = null; });
-  await page.evaluate(() => { window.__bt.refuse.strap = true; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add, no connection'); await page.waitForTimeout(250);
+  await page.evaluate(() => { window.__bt.refuse.strap = true; }); await tap(page, '#snAdd'); await tap(page, '#sheetBody .item[data-k="hr"]', 'Add, no connection'); await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('did not connect'), null, { timeout: 4000 }).catch(() => {});
   const why2 = await text(page, '#toast'); log(why2.includes('did not connect') && why2.includes('connect failed') && why2.includes('other app'), 'B: a sensor that will not connect shows the reason and what to try (' + why2 + ')'); await page.evaluate(() => { window.__bt.refuse.strap = false; });
   await tap(page, '#snList button[data-cn="strap"]', 'Reconnect strap'); await page.waitForFunction(() => (document.querySelector('#snList').textContent.match(/Connected/g) || []).length === 4, null, { timeout: 4000 }).catch(() => {});
   log(((await text(page, '#snList')).match(/Connected/g) || []).length === 4, 'B: tapping it connects it again');
@@ -106,6 +106,31 @@ console.log('\n=== B3. several sensors from the Ride tab ===');
   /* disconnected after a reload: Connect and Unpair are both there */
   await page.evaluate(() => { localStorage.setItem('__btNoKnown', '1'); }); await page.reload({ waitUntil: 'networkidle' }); await tap(page, 'button[data-im="strap"]'); await all3(page, 'B3 options, off'); await tap(page, '#fxCn', 'Connect from options'); await page.waitForTimeout(250);
   log(await page.evaluate(() => CP.ble.list().find(d => d.id === 'strap').state === 'on'), 'B3: Connect in the options works'); log(errs.length === 0, 'B3: no page errors', errs.join(' | '));
+}
+
+/* ===================== B4. close the page and come back, as Bluefy does it ===================== */
+console.log('\n=== B4. closing and reopening the page ===');
+{
+  const { page, errs } = await phone('b4@example.com', 393, 852); await page.waitForSelector('#icAdd');
+  const add = async (k, n) => { await tap(page, '#icAdd'); await tap(page, '#sheetBody .item[data-k="' + k + '"]'); await page.waitForFunction(x => document.querySelector('#main').textContent.includes(x), n, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(150); };
+  const on = id => page.waitForFunction(i => { const d = CP.ble.list().find(x => x.id === i); return d && d.state === 'on'; }, id, { timeout: 5000 }).then(() => true, () => false);
+  await page.evaluate(() => { localStorage.setItem('__btHold', '1'); localStorage.setItem('__btStale', '1'); localStorage.setItem('__btKnown', JSON.stringify(['strap', 'kickr'])); });
+  await add('trainer', 'KICKR'); await add('hr', 'TICKR'); log(await on('kickr') && await on('strap'), 'B4: both connected');
+  await page.reload({ waitUntil: 'networkidle' });
+  log(await page.evaluate(() => !localStorage.getItem('__btHeld:kickr') && !localStorage.getItem('__btHeld:strap')), 'B4: closing the page lets go of the sensors');
+  await page.waitForFunction(() => window.__bt.stale >= 4 && CP.ble.list().every(d => d.state === 'off'), null, { timeout: 9000 }).catch(() => {});
+  log(await page.evaluate(() => CP.ble.list().length === 2 && CP.ble.list().every(d => d.state === 'off')), 'B4: remembered handles that no longer work end at Tap to connect');
+  const n0 = await page.evaluate(() => window.__bt.requests.length); await tap(page, 'button[data-ic="kickr"]', 'Reconnect trainer after reopening');
+  log(await on('kickr') && await page.evaluate(n => window.__bt.requests.length === n + 1, n0), 'B4: one tap opens the list of sensors and the trainer connects again');
+  await tap(page, 'button[data-ic="strap"]', 'Reconnect strap after reopening'); log(await on('strap') && await on('kickr'), 'B4: the strap too, both on together');
+  await page.evaluate(() => window.__bt.tick(1)); const v = await page.evaluate(() => CP.ble.values()); log(v.hr === 140 && v.pwr === 200, 'B4: both send readings');
+  /* where the browser does keep them, no tap is needed, and a first failure is tried again */
+  await page.evaluate(() => { localStorage.removeItem('__btStale'); }); await page.reload({ waitUntil: 'networkidle' }); log(await on('kickr') && await on('strap'), 'B4: where the browser keeps them, they reconnect by themselves');
+  await page.evaluate(() => { CP.ble.forget('strap'); window.__bt.devs.strap.failOnce = true; CP.ble.pair('hr'); }); log(await on('strap'), 'B4: a first refusal is tried once more by itself');
+  /* a sensor that is asleep must not block the row, or the other sensor */
+  await page.evaluate(() => { localStorage.setItem('__btHang', 'strap'); }); await page.reload({ waitUntil: 'networkidle' });
+  log(await page.waitForFunction(() => { const l = CP.ble.list(), s = l.find(x => x.id === 'strap'), k = l.find(x => x.id === 'kickr'); return s && k && s.state === 'off' && k.state === 'on'; }, null, { timeout: 12000 }).then(() => true, () => false), 'B4: a sleeping strap gives up within seconds and the trainer still connects');
+  log(errs.length === 0, 'B4: no page errors', errs.join(' | '));
 }
 
 /* ===================== C. indoor workout driving the trainer ===================== */

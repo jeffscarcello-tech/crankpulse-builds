@@ -23,6 +23,7 @@ Family bike computer web app for iPhone. Single page app served by a Cloudflare 
 - Dec 22 2026, cp-20261221l (v0.11), loader c8: keep the group together, riding area for kids, race your best time, weather and wind, toilets/water/playgrounds along the way, easy routes and what the way is like. Test site.
 - Dec 22 2026, cp-20261222a (v0.12), loader c9: maps for no signal (OpenFreeMap through MapLibre, saved per route or around you, within OpenFreeMap's limits), Simple map fallback. Live Dec 22.
 - Dec 22 2026, cp-20261222b (v0.13), loader c9: bike radar (Garmin Varia and compatible: strip, beep, voice, fields) and gears from speed and cadence. Live Dec 22.
+- Dec 29 2026, cp-20261229c (v0.19.3): sensors connect again after the page is closed and reopened in Bluefy. Test site.
 - Dec 29 2026, cp-20261229b (v0.19.2): the Ride tab always offers Add a sensor, and each sensor has options (⋯) to connect or unpair it. Test site.
 - Dec 29 2026, cp-20261229a (v0.19.1): sensors pair in Bluefy (full 128-bit Bluetooth names, one Bluetooth job at a time), and a failed pairing shows the browser's reason. Test site.
 - Dec 25 2026, cp-20261225a (v0.19): pop-ups fixed when the phone is sideways, long emails wrap, new layout tests.
